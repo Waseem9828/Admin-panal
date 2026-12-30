@@ -8,7 +8,7 @@ import {
   setToken,
 } from '../services/api';
 import type { AdminUser } from '../types/admin';
-import loginVisual from '../assets/images/ludo_login_visual_1798621230182.jpg';
+import loginVisual from '../assets/images/ludo_king_adda_banner.jpg';
 
 interface LoginViewProps {
   onSuccess: (admin: AdminUser, siteUrl: string) => void;
@@ -68,14 +68,14 @@ export function LoginView({ onSuccess }: LoginViewProps) {
       <div className="lg:hidden relative h-44 sm:h-52 w-full overflow-hidden bg-slate-900 shrink-0">
         <img
           src={loginVisual}
-          alt="Ludo Admin"
+          alt="Ludo King Adda Platform"
           className="w-full h-full object-cover object-center"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/20" />
-        <div className="absolute inset-x-0 bottom-0 p-5 text-white">
-          <div className="text-2xl font-extrabold tracking-tight">LudoOps Admin</div>
-          <p className="mt-0.5 text-sm font-medium text-slate-200">
-            Secure Multi-Tenant Client Console
+        <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+          <div className="text-xl font-extrabold tracking-tight">Ludo King Adda Admin</div>
+          <p className="mt-0.5 text-xs font-semibold text-amber-300">
+            Developer: Waseem Akram • Agency: sadafsoft.tech
           </p>
         </div>
       </div>
@@ -83,16 +83,16 @@ export function LoginView({ onSuccess }: LoginViewProps) {
       <div className="hidden lg:flex lg:col-span-6 relative overflow-hidden bg-slate-900">
         <img
           src={loginVisual}
-          alt="Ludo Admin"
+          alt="Ludo King Adda Platform"
           className="w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/25" />
         <div className="absolute inset-x-0 bottom-0 p-12 text-white">
           <h1 className="text-4xl font-extrabold leading-tight max-w-md [text-wrap:balance]">
-            LudoOps Secret Admin Console
+            Ludo King Adda Admin Console
           </h1>
-          <p className="mt-3 text-lg font-medium text-slate-200 max-w-sm">
-            Connect directly to any of your tenant backends from Cloudflare Pages.
+          <p className="mt-3 text-base font-semibold text-amber-300 max-w-md">
+            Developed by Waseem Akram • Agency: sadafsoft.tech
           </p>
         </div>
       </div>
@@ -214,6 +214,13 @@ export function LoginView({ onSuccess }: LoginViewProps) {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
+            Built by <strong className="text-slate-800 dark:text-slate-200">Waseem Akram</strong> • Agency:{' '}
+            <a href="https://sadafsoft.tech" target="_blank" rel="noreferrer" className="font-bold text-teal-700 dark:text-teal-400 underline">
+              sadafsoft.tech
+            </a>
+          </div>
         </div>
       </div>
     </div>

@@ -19,8 +19,13 @@ export function KycView({ onNotify }: KycViewProps) {
     try {
       const endpoint = activeTab === 'pending' ? '/api/admin/pending-kyc' : '/api/admin/kyc';
       const res = await apiRequest<any>(endpoint);
-      const list = res?.data || res?.users || [];
-      setRows(Array.isArray(list) ? list : []);
+      const list = Array.isArray(res?.data || res?.users) ? (res?.data || res?.users) : [];
+      list.sort((a: any, b: any) => {
+        const aPending = a.status === 2 || a.kycStatus === 'PENDING' ? 0 : 1;
+        const bPending = b.status === 2 || b.kycStatus === 'PENDING' ? 0 : 1;
+        return aPending - bPending;
+      });
+      setRows(list);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load KYC requests', 'error');
     } finally {

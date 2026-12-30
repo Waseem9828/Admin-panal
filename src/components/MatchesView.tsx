@@ -33,7 +33,17 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
         ...(q.trim() ? { search: q.trim() } : {}),
       });
       const res = await apiRequest<any>(`/api/admin/battles?${qs.toString()}`);
-      setBattles(Array.isArray(res?.data) ? res.data : []);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      const rank = (b: any) => {
+        const s = String(b.status || '').toUpperCase();
+        const st = String(b.state || '').toLowerCase();
+        if (['DISPUTED', 'DISPUTE', 'HOLD'].includes(s) || st === 'hold') return 0;
+        if (['RUNNING', 'PLAYING'].includes(s) || st === 'playing' || st === 'running') return 1;
+        if (['OPEN', 'WAITING', 'REQUESTED'].includes(s) || st === 'open' || st === 'requested') return 2;
+        return 3;
+      };
+      list.sort((a: any, b: any) => rank(a) - rank(b));
+      setBattles(list);
       setTotalPages(Number(res?.totalPages || 1));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load battles', 'error');

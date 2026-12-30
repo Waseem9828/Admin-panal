@@ -56,11 +56,17 @@ export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
     load(page, search);
   }, [page]);
 
-  const filtered = rows.filter((r) => {
-    const meta = getWithdrawalStatusMeta(r);
-    if (filter === 'all') return true;
-    return meta.kind === filter;
-  });
+  const filtered = rows
+    .filter((r) => {
+      const meta = getWithdrawalStatusMeta(r);
+      if (filter === 'all') return true;
+      return meta.kind === filter;
+    })
+    .sort((a, b) => {
+      const ak = getWithdrawalStatusMeta(a).kind === 'pending' ? 0 : 1;
+      const bk = getWithdrawalStatusMeta(b).kind === 'pending' ? 0 : 1;
+      return ak - bk;
+    });
 
   async function handleApprove() {
     if (!approveModal) return;

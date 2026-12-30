@@ -7,16 +7,17 @@ export const navLabels: Record<NavModuleId, { en: string; hi: string }> = {
   withdrawals: { en: 'Withdrawals', hi: 'पैसे निकालें' },
   deposits: { en: 'Deposits', hi: 'जमा पैसे' },
   users: { en: 'Players', hi: 'खिलाड़ी' },
+  kyc: { en: 'KYC Verify', hi: 'KYC जांच' },
   matches: { en: 'Matches', hi: 'मैच' },
-  support: { en: 'Complaints', hi: 'शिकायतें' },
+  reports: { en: 'Reports', hi: 'रिपोर्ट' },
+  security: { en: 'Security', hi: 'सुरक्षा' },
   settings: { en: 'Settings', hi: 'सेटिंग्स' },
-  // Kept for type compatibility
+  tools: { en: 'Billing & Tools', hi: 'बिलिंग व टूल्स' },
+  support: { en: 'Complaints', hi: 'शिकायतें' },
   wallets: { en: 'Wallets', hi: 'वॉलेट' },
   leaderboard: { en: 'Leaderboard', hi: 'लीडरबोर्ड' },
   transactions: { en: 'History', hi: 'हिस्ट्री' },
-  reports: { en: 'Reports', hi: 'रिपोर्ट' },
   notifications: { en: 'Messages', hi: 'मैसेज' },
-  security: { en: 'Security', hi: 'सुरक्षा' },
 };
 
 export const uiText = {

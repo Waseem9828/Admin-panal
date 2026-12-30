@@ -1,26 +1,29 @@
 import React, { useEffect, useState } from 'react';
+import { Globe, RefreshCw, Save } from 'lucide-react';
 import { apiRequest } from '../services/api';
-import type { AdminRole, AppSettings } from '../types/admin';
 import type { Lang } from '../utils/i18n';
 
 interface SettingsViewProps {
-  role: AdminRole;
+  role: string;
   lang: Lang;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
-export function SettingsView({ role, lang, onNotify }: SettingsViewProps) {
-  const [settings, setSettings] = useState<AppSettings | null>(null);
+export function SettingsView({ onNotify }: SettingsViewProps) {
+  const [form, setForm] = useState<any>({});
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
-  const isSuper = role === 'super_admin';
+  const [outboundIp, setOutboundIp] = useState('');
 
   async function load() {
+    setLoading(true);
     try {
-      const sRes = await apiRequest<{ settings: AppSettings }>('/api/admin/settings');
-      setSettings(sRes.settings);
+      const res = await apiRequest<any>('/api/admin/settings');
+      setForm(res?.data || res?.settings || res || {});
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load settings', 'error');
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -30,121 +33,166 @@ export function SettingsView({ role, lang, onNotify }: SettingsViewProps) {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!settings) return;
     setSaving(true);
     try {
-      const res = await apiRequest<{ settings: AppSettings }>('/api/admin/settings', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          defaultEntryFee: Number(settings.defaultEntryFee),
-          matchCommissionPercent: Number(settings.matchCommissionPercent),
-          minDeposit: Number(settings.minDeposit),
-          maxDeposit: Number(settings.maxDeposit),
-          minWithdrawal: Number(settings.minWithdrawal),
-          maxWithdrawal: Number(settings.maxWithdrawal),
-          referralBonusAmount: Number(settings.referralBonusAmount),
-          loginBonusAmount: Number(settings.loginBonusAmount),
-          dailyLeaderboardPool: Number(settings.dailyLeaderboardPool),
-          maintenanceMode: settings.maintenanceMode,
-          maintenanceMessage: settings.maintenanceMessage,
-          appVersion: settings.appVersion,
-          minSupportedVersion: settings.minSupportedVersion,
-          supportEmail: settings.supportEmail,
-          supportPhone: settings.supportPhone,
-          summary: 'Updated from simple settings screen',
-        }),
+      await apiRequest('/api/admin/settings/update', {
+        method: 'POST',
+        body: JSON.stringify(form),
       });
-      setSettings(res.settings);
-      onNotify(lang === 'hi' ? 'सेटिंग्स सेव हो गईं!' : 'Settings saved!');
+      onNotify('Settings saved successfully');
+      load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to save', 'error');
+      onNotify(err instanceof Error ? err.message : 'Failed to save settings', 'error');
     } finally {
       setSaving(false);
     }
   }
 
-  if (!settings) {
-    return (
-      <div className="p-10 text-center text-base font-bold text-slate-500">
-        {lang === 'hi' ? 'लोड हो रहा है...' : 'Loading...'}
-      </div>
-    );
+  async function checkOutboundIp() {
+    try {
+      const res = await apiRequest<any>('/api/admin/settings/outbound-ip');
+      setOutboundIp(res?.ip || res?.outboundIp || JSON.stringify(res));
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to get outbound IP', 'error');
+    }
   }
 
-  const fields: { key: 'matchCommissionPercent' | 'defaultEntryFee' | 'minDeposit' | 'maxDeposit' | 'minWithdrawal' | 'maxWithdrawal'; en: string; hi: string }[] = [
-    { key: 'matchCommissionPercent', en: 'Commission (%)', hi: 'कमीशन (%)' },
-    { key: 'defaultEntryFee', en: 'Default Game Fee (₹)', hi: 'शुरुआती गेम फीस (₹)' },
-    { key: 'minDeposit', en: 'Minimum Deposit (₹)', hi: 'कम से कम जमा (₹)' },
-    { key: 'maxDeposit', en: 'Maximum Deposit (₹)', hi: 'ज़्यादा से ज़्यादा जमा (₹)' },
-    { key: 'minWithdrawal', en: 'Minimum Withdraw (₹)', hi: 'कम से कम निकासी (₹)' },
-    { key: 'maxWithdrawal', en: 'Maximum Withdraw (₹)', hi: 'ज़्यादा से ज़्यादा निकासी (₹)' },
-  ];
+  const setField = (k: string, v: any) => setForm((prev: any) => ({ ...prev, [k]: v }));
+
+  if (loading && !form.key) {
+    return <div className="p-8 text-center text-sm text-slate-500">Loading settings...</div>;
+  }
 
   return (
-    <form onSubmit={handleSave} className="space-y-3 sm:space-y-5 max-w-3xl">
-      <div className="p-4 sm:p-6 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5">
-        <h2 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-slate-100">
-          {lang === 'hi' ? 'गेम और पैसे की लिमिट' : 'Game & Money Limits'}
-        </h2>
+    <form onSubmit={handleSave} className="space-y-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-extrabold">Platform Settings &amp; Payment Gateways</h2>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={checkOutboundIp}
+            className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>{outboundIp ? `IP: ${outboundIp}` : 'Check Outbound IP'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={load}
+            className="h-9 px-3 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:gap-4">
-          {fields.map((f) => (
-            <div key={f.key}>
-              <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1 truncate">
-                {lang === 'hi' ? f.hi : f.en}
-              </label>
-              <input
-                type="number"
-                disabled={!isSuper}
-                value={settings[f.key]}
-                onChange={(e) => setSettings({ ...settings, [f.key]: Number(e.target.value) })}
-                className="w-full min-h-[44px] sm:min-h-[48px] px-3 text-base sm:text-xl font-extrabold tabular-nums rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-              />
-            </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
+        <div>
+          <label className="block font-bold mb-1">Site Title</label>
+          <input value={form.siteTitle || ''} onChange={(e) => setField('siteTitle', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">WhatsApp Support Number</label>
+          <input value={form.supportWhatsapp || form.whatsappNumber || ''} onChange={(e) => { setField('supportWhatsapp', e.target.value); setField('whatsappNumber', e.target.value); }} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Telegram Link</label>
+          <input value={form.telegramLink || ''} onChange={(e) => setField('telegramLink', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Top Marquee Text</label>
+          <input value={form.customTopMessage || ''} onChange={(e) => setField('customTopMessage', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block font-bold mb-1">Home Notice / Alert Message</label>
+          <input value={form.setAlertMessage || ''} onChange={(e) => setField('setAlertMessage', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Deposit Notice</label>
+          <input value={form.depositNotice || ''} onChange={(e) => setField('depositNotice', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Withdrawal Notice</label>
+          <input value={form.withdrawalNotice || ''} onChange={(e) => setField('withdrawalNotice', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
+        <div>
+          <label className="block font-bold mb-1">Commission (%)</label>
+          <input type="number" value={form.challengeCommission ?? 5} onChange={(e) => { setField('challengeCommission', Number(e.target.value)); setField('platformCommission', Number(e.target.value)); }} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Referral (%)</label>
+          <input type="number" value={form.referralCommission ?? 2} onChange={(e) => setField('referralCommission', Number(e.target.value))} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Min Deposit</label>
+          <input type="number" value={form.minDeposit ?? 50} onChange={(e) => setField('minDeposit', Number(e.target.value))} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Max Deposit</label>
+          <input type="number" value={form.maxDeposit ?? 50000} onChange={(e) => setField('maxDeposit', Number(e.target.value))} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Min Withdrawal</label>
+          <input type="number" value={form.minWithdrawal ?? 100} onChange={(e) => setField('minWithdrawal', Number(e.target.value))} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Max Withdrawal</label>
+          <input type="number" value={form.maxWithdrawal ?? 25000} onChange={(e) => setField('maxWithdrawal', Number(e.target.value))} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Daily Withdraw Limit</label>
+          <input type="number" value={form.dailyWithdrawalLimit ?? 3} onChange={(e) => setField('dailyWithdrawalLimit', Number(e.target.value))} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Cooldown (Hours)</label>
+          <input type="number" value={form.withdrawalCooldownHours ?? 2} onChange={(e) => setField('withdrawalCooldownHours', Number(e.target.value))} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
+        <div>
+          <label className="block font-bold mb-1">Manual UPI ID</label>
+          <input value={form.upiId || ''} onChange={(e) => setField('upiId', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">EKQR API Key</label>
+          <input value={form.upiGatewayKey || ''} onChange={(e) => setField('upiGatewayKey', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">IMB Pay User Token</label>
+          <input value={form.imbPayUserToken || ''} onChange={(e) => setField('imbPayUserToken', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Maintenance Message</label>
+          <input value={form.maintenanceMessage || ''} onChange={(e) => setField('maintenanceMessage', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+        </div>
+        <div className="md:col-span-2 flex flex-wrap gap-4 pt-2">
+          {[
+            ['buyChips', 'Enable Deposits (Buy Chips)'],
+            ['sellChips', 'Enable Withdrawals (Sell Chips)'],
+            ['manualKycEnabled', 'Manual KYC Enabled'],
+            ['maintenanceMode', 'Maintenance Mode'],
+          ].map(([k, label]) => (
+            <label key={k} className="inline-flex items-center gap-2 font-bold cursor-pointer">
+              <input type="checkbox" checked={Boolean(form[k])} onChange={(e) => setField(k, e.target.checked)} />
+              <span>{label}</span>
+            </label>
           ))}
         </div>
       </div>
 
-      <div className="p-4 sm:p-6 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-        <h2 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-slate-100">
-          {lang === 'hi' ? 'हेल्पलाइन नंबर' : 'Support Phone'}
-        </h2>
-        <input
-          disabled={!isSuper}
-          value={settings.supportPhone}
-          onChange={(e) => setSettings({ ...settings, supportPhone: e.target.value })}
-          className="w-full min-h-[44px] sm:min-h-[48px] px-3.5 text-base font-mono font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-        />
-
-        <label className="flex items-center gap-2.5 pt-1 cursor-pointer">
-          <input
-            type="checkbox"
-            disabled={!isSuper}
-            checked={settings.maintenanceMode}
-            onChange={(e) => setSettings({ ...settings, maintenanceMode: e.target.checked })}
-            className="w-5 h-5 accent-teal-700 cursor-pointer shrink-0"
-          />
-          <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-            {lang === 'hi' ? 'ऐप बंद रखें (Maintenance Mode)' : 'Pause App (Maintenance Mode)'}
-          </span>
-        </label>
-      </div>
-
-      {isSuper && (
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full sm:w-auto min-h-[48px] px-8 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm sm:text-base font-extrabold cursor-pointer disabled:opacity-60"
-        >
-          {saving
-            ? lang === 'hi'
-              ? 'सेव हो रहा है...'
-              : 'Saving...'
-            : lang === 'hi'
-              ? 'सेटिंग्स सेव करें'
-              : 'Save Settings'}
-        </button>
-      )}
+      <button
+        type="submit"
+        disabled={saving}
+        className="h-11 px-6 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-extrabold flex items-center gap-2 cursor-pointer"
+      >
+        <Save className="w-4 h-4" />
+        <span>{saving ? 'Saving...' : 'Save Settings'}</span>
+      </button>
     </form>
   );
 }

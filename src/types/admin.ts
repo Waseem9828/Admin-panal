@@ -354,15 +354,17 @@ export interface FinancialReportRow {
 
 export type NavModuleId =
   | 'dashboard'
-  | 'users'
-  | 'deposits'
   | 'withdrawals'
-  | 'wallets'
+  | 'deposits'
+  | 'users'
+  | 'kyc'
   | 'matches'
+  | 'reports'
+  | 'security'
+  | 'settings'
+  | 'tools'
+  | 'wallets'
   | 'leaderboard'
   | 'transactions'
-  | 'reports'
   | 'support'
-  | 'notifications'
-  | 'security'
-  | 'settings';
+  | 'notifications';

@@ -1,32 +1,33 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
 import React, { useEffect, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
+  BadgeCheck,
+  BarChart3,
   Dices,
   Home,
   LogOut,
   Menu,
-  MessageSquare,
   Moon,
   Settings,
+  Shield,
   Sun,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import { DashboardView } from './components/DashboardView';
 import { DepositsView } from './components/DepositsView';
+import { KycView } from './components/KycView';
 import { LoginView } from './components/LoginView';
 import { MatchesView } from './components/MatchesView';
+import { ReportsView } from './components/ReportsView';
+import { SecurityView } from './components/SecurityView';
 import { SettingsView } from './components/SettingsView';
-import { SupportView } from './components/SupportView';
+import { ToolsView } from './components/ToolsView';
 import { UsersView } from './components/UsersView';
 import { WithdrawalsView } from './components/WithdrawalsView';
-import { apiRequest, getToken, setToken } from './services/api';
+import { apiRequest, getApiBaseUrl, getToken, setToken } from './services/api';
 import type { AdminUser, NavModuleId } from './types/admin';
 import { navLabels, uiText, type Lang } from './utils/i18n';
 
@@ -35,9 +36,12 @@ const PRIMARY_NAV: { id: NavModuleId; icon: React.ComponentType<{ className?: st
   { id: 'withdrawals', icon: ArrowUpFromLine },
   { id: 'deposits', icon: ArrowDownToLine },
   { id: 'users', icon: Users },
+  { id: 'kyc', icon: BadgeCheck },
   { id: 'matches', icon: Dices },
-  { id: 'support', icon: MessageSquare },
+  { id: 'reports', icon: BarChart3 },
+  { id: 'security', icon: Shield },
   { id: 'settings', icon: Settings },
+  { id: 'tools', icon: Wrench },
 ];
 
 const MOBILE_BOTTOM_TABS: {
@@ -55,6 +59,7 @@ const MOBILE_BOTTOM_TABS: {
 
 export default function App() {
   const [admin, setAdmin] = useState<AdminUser | null>(null);
+  const [siteUrl, setSiteUrl] = useState<string>(() => getApiBaseUrl());
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [active, setActive] = useState<NavModuleId>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -81,8 +86,22 @@ export default function App() {
       setCheckingAuth(false);
       return;
     }
-    apiRequest<{ admin: AdminUser }>('/api/admin/auth/me')
-      .then((res) => setAdmin(res.admin))
+    apiRequest<any>('/api/admin/verify')
+      .then((res) => {
+        const raw = res?.data?.admin || res?.admin;
+        if (!raw) throw new Error('Invalid session');
+        setAdmin({
+          id: String(raw._id || raw.id || 'admin'),
+          name: raw.name || raw.username || 'Admin',
+          email: raw.username || 'admin',
+          role: 'super_admin',
+          status: 'active',
+          twoFactorEnabled: false,
+          lastLogin: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        });
+        setSiteUrl(getApiBaseUrl());
+      })
       .catch(() => setToken(''))
       .finally(() => setCheckingAuth(false));
   }, []);
@@ -94,12 +113,7 @@ export default function App() {
     }, 4500);
   }
 
-  async function handleLogout() {
-    try {
-      await apiRequest('/api/admin/auth/logout', { method: 'POST' });
-    } catch {
-      // Clear local session regardless
-    }
+  function handleLogout() {
     setToken('');
     setAdmin(null);
     setActive('dashboard');
@@ -114,12 +128,20 @@ export default function App() {
   }
 
   if (!admin) {
-    return <LoginView onSuccess={(loggedIn) => setAdmin(loggedIn)} />;
+    return (
+      <LoginView
+        onSuccess={(loggedIn, url) => {
+          setAdmin(loggedIn);
+          setSiteUrl(url);
+        }}
+      />
+    );
   }
+
+  const hostLabel = siteUrl.replace(/^https?:\/\//, '');
 
   return (
     <div className="min-h-screen flex bg-slate-100/80 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-x-hidden">
-      {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] lg:hidden animate-fade-soft"
@@ -127,16 +149,20 @@ export default function App() {
         />
       )}
 
-      {/* Clean Spacious Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-[284px] max-w-[85vw] lg:w-68 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transition-transform duration-200 ease-out lg:static lg:translate-x-0 shadow-2xl lg:shadow-none ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <span className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
-            LudoOps
-          </span>
+          <div className="min-w-0">
+            <div className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+              LudoOps
+            </div>
+            <div className="text-[11px] font-bold text-teal-700 dark:text-teal-400 truncate">
+              {hostLabel}
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
@@ -147,7 +173,7 @@ export default function App() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-2 overscroll-contain">
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5 overscroll-contain">
           {PRIMARY_NAV.map(({ id, icon: Icon }) => {
             const isActive = active === id;
             return (
@@ -158,7 +184,7 @@ export default function App() {
                   setActive(id);
                   setSidebarOpen(false);
                 }}
-                className={`w-full min-h-[52px] flex items-center gap-3.5 px-4 rounded-xl text-[16px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`w-full min-h-[46px] flex items-center gap-3 px-3.5 rounded-xl text-[15px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   isActive
                     ? 'bg-teal-700 text-white shadow-sm'
                     : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -171,11 +197,11 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-4 pb-safe border-t border-slate-200 dark:border-slate-800 space-y-2.5 shrink-0">
+        <div className="p-4 pb-safe border-t border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full min-h-[48px] flex items-center justify-center gap-2.5 px-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-[15px] font-bold hover:bg-red-100 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
+            className="w-full min-h-[46px] flex items-center justify-center gap-2.5 px-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-[15px] font-bold hover:bg-red-100 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
           >
             <LogOut className="w-5 h-5" />
             <span>{uiText.signOut[lang]}</span>
@@ -183,9 +209,7 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Single-Row Header */}
         <header className="h-[52px] sm:h-14 px-3 sm:px-6 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -202,6 +226,9 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <span className="hidden sm:inline-block px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 text-xs font-bold">
+              {hostLabel}
+            </span>
             <button
               type="button"
               onClick={() => setLang((prev) => (prev === 'en' ? 'hi' : 'en'))}
@@ -225,13 +252,15 @@ export default function App() {
           {active === 'withdrawals' && <WithdrawalsView role={admin.role} lang={lang} onNotify={notify} />}
           {active === 'deposits' && <DepositsView role={admin.role} lang={lang} onNotify={notify} />}
           {active === 'users' && <UsersView role={admin.role} lang={lang} onNotify={notify} />}
+          {active === 'kyc' && <KycView lang={lang} onNotify={notify} />}
           {active === 'matches' && <MatchesView role={admin.role} lang={lang} onNotify={notify} />}
-          {active === 'support' && <SupportView role={admin.role} lang={lang} onNotify={notify} />}
+          {active === 'reports' && <ReportsView lang={lang} />}
+          {active === 'security' && <SecurityView lang={lang} onNotify={notify} />}
           {active === 'settings' && <SettingsView role={admin.role} lang={lang} onNotify={notify} />}
+          {active === 'tools' && <ToolsView lang={lang} onNotify={notify} />}
         </main>
       </div>
 
-      {/* Fixed Bottom Navigation (Mobile — 5 essential tasks) */}
       <nav
         aria-label="Mobile menu"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5"
@@ -250,34 +279,20 @@ export default function App() {
                   : 'text-slate-500 dark:text-slate-400 active:bg-slate-100 dark:active:bg-slate-800'
               }`}
             >
-              <Icon className="w-[18px] h-[18px]" />
-              <span className={`text-[10.5px] leading-none whitespace-nowrap ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
-                {lang === 'hi' ? labelHi : labelEn}
-              </span>
+              <Icon className="w-5 h-5" />
+              <span className="text-[11px] font-bold">{lang === 'hi' ? labelHi : labelEn}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Bold Feedback Toast */}
       {toast && (
         <div
-          role="status"
-          className={`fixed bottom-20 left-4 right-4 lg:bottom-6 lg:left-auto lg:right-6 z-50 lg:max-w-md px-5 py-4 rounded-2xl border shadow-2xl text-[15px] font-bold flex items-center justify-between gap-3 animate-sheet-up ${
-            toast.type === 'error'
-              ? 'bg-red-600 border-red-700 text-white'
-              : 'bg-slate-900 dark:bg-white border-slate-800 dark:border-slate-200 text-white dark:text-slate-900'
+          className={`fixed bottom-20 lg:bottom-6 right-4 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-bold text-white ${
+            toast.type === 'error' ? 'bg-red-600' : 'bg-teal-700'
           }`}
         >
-          <span className="leading-snug">{toast.msg}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Close message"
-            className="min-w-[36px] min-h-[36px] -mr-2 flex items-center justify-center opacity-80 hover:opacity-100 cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {toast.msg}
         </div>
       )}
     </div>

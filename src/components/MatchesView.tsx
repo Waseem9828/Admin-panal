@@ -1,276 +1,318 @@
 import React, { useEffect, useState } from 'react';
-import { Trophy } from 'lucide-react';
-import { apiRequest } from '../services/api';
-import type { AdminRole, LudoMatch } from '../types/admin';
-import { formatCurrency } from '../utils/format';
+import { CheckCircle2, Eye, RefreshCw, RotateCcw, Search, ShieldCheck, Trophy, XCircle } from 'lucide-react';
+import { apiRequest, resolveMediaUrl } from '../services/api';
+import { formatCurrency, formatDateTime } from '../utils/format';
 import type { Lang } from '../utils/i18n';
 import { Dialog } from './Dialog';
 import { PaginationBar } from './PaginationBar';
-import { StatusText } from './StatusText';
-
-const PAGE_SIZE = 20;
 
 interface MatchesViewProps {
-  role: AdminRole;
+  role: string;
   lang: Lang;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
-export function MatchesView({ role, lang, onNotify }: MatchesViewProps) {
-  const [matches, setMatches] = useState<LudoMatch[]>([]);
-  const [filter, setFilter] = useState<'all' | 'live' | 'disputed' | 'completed'>('all');
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
+export function MatchesView({ lang, onNotify }: MatchesViewProps) {
+  const [battles, setBattles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<LudoMatch | null>(null);
-  const [resolution, setResolution] = useState<'player1_win' | 'player2_win' | 'cancel_refund'>('player2_win');
-  const [reason, setReason] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [selected, setSelected] = useState<any | null>(null);
+  const [roomInput, setRoomInput] = useState('');
+  const [lkResult, setLkResult] = useState<any | null>(null);
 
-  const isSuperAdmin = role === 'super_admin';
-
-  async function load(status = filter, targetPage = page) {
+  async function load(p = page, st = statusFilter, q = search) {
     setLoading(true);
     try {
-      const res = await apiRequest<{
-        matches: LudoMatch[];
-        total?: number;
-        page?: number;
-        totalPages?: number;
-      }>(`/api/admin/matches?status=${status}&page=${targetPage}&limit=${PAGE_SIZE}`);
-      setMatches(res.matches);
-      setTotal(res.total ?? res.matches.length);
-      setPage(res.page ?? targetPage);
-      setTotalPages(res.totalPages ?? 1);
+      const qs = new URLSearchParams({
+        page: String(p),
+        limit: '30',
+        ...(st ? { status: st } : {}),
+        ...(q.trim() ? { search: q.trim() } : {}),
+      });
+      const res = await apiRequest<any>(`/api/admin/battles?${qs.toString()}`);
+      setBattles(Array.isArray(res?.data) ? res.data : []);
+      setTotalPages(Number(res?.totalPages || 1));
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to load matches', 'error');
+      onNotify(err instanceof Error ? err.message : 'Failed to load battles', 'error');
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    load(filter, page);
-  }, [filter, page]);
+    load(page, statusFilter, search);
+  }, [page, statusFilter]);
 
-  async function handleResolve(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selected) return;
-    setSubmitting(true);
+  async function handleDeclareWinner(battle: any, winnerRole: 'creator' | 'player') {
+    const id = String(battle._id || battle.id);
+    const winnerId = winnerRole === 'creator'
+      ? String(battle.creator?._id || battle.creator?.id || '')
+      : String(battle.player?._id || battle.player?.id || '');
+    if (!winnerId) {
+      onNotify('Winner player missing', 'error');
+      return;
+    }
     try {
-      const res = await apiRequest<{ match: LudoMatch }>(`/api/admin/matches/${selected.id}/resolve`, {
+      await apiRequest('/api/admin/battles/declare-winner', {
         method: 'POST',
-        body: JSON.stringify({ resolution, reason }),
+        body: JSON.stringify({ battleId: id, id, winnerId, winnerRole }),
       });
-      onNotify(lang === 'hi' ? 'मैच का फैसला सेव हो गया' : 'Match result updated.');
-      setSelected(res.match);
-      setReason('');
-      await load(filter);
+      onNotify('Winner declared & prize credited');
+      setSelected(null);
+      load(page, statusFilter, search);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to update match', 'error');
-    } finally {
-      setSubmitting(false);
+      onNotify(err instanceof Error ? err.message : 'Declare winner failed', 'error');
     }
   }
 
-  const tabs: { id: typeof filter; en: string; hi: string }[] = [
-    { id: 'all', en: 'All', hi: 'सभी' },
-    { id: 'live', en: 'Live', hi: 'चालू' },
-    { id: 'disputed', en: 'Dispute', hi: 'विवाद' },
-    { id: 'completed', en: 'Finished', hi: 'पूरा' },
-  ];
+  async function handleCancelBattle(battle: any) {
+    const id = String(battle._id || battle.id);
+    try {
+      await apiRequest('/api/admin/battles/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ battleId: id, id }),
+      });
+      onNotify('Battle cancelled & refunded');
+      setSelected(null);
+      load(page, statusFilter, search);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Cancel failed', 'error');
+    }
+  }
+
+  async function handleReverseBattle(battle: any) {
+    const id = String(battle._id || battle.id);
+    try {
+      await apiRequest('/api/admin/battle/reverse', {
+        method: 'POST',
+        body: JSON.stringify({ battleId: id, id }),
+      });
+      onNotify('Battle settlement reversed');
+      setSelected(null);
+      load(page, statusFilter, search);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Reverse failed', 'error');
+    }
+  }
+
+  async function handleSetRoomCode(battle: any) {
+    const id = String(battle._id || battle.id);
+    if (!roomInput.trim()) return;
+    try {
+      await apiRequest('/api/admin/battles/set-room-code', {
+        method: 'POST',
+        body: JSON.stringify({ battleId: id, id, roomCode: roomInput.trim() }),
+      });
+      onNotify('Room code updated');
+      load(page, statusFilter, search);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Room code update failed', 'error');
+    }
+  }
+
+  async function handleCheckLkResult(battle: any) {
+    const id = String(battle._id || battle.id);
+    try {
+      const res = await apiRequest<any>(`/api/admin/lk-result/${id}`);
+      setLkResult(res?.data || res);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'LK result check failed', 'error');
+    }
+  }
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <p className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-400">
-          {lang === 'hi'
-            ? 'चालू और विवाद वाले मैच देखें और विजेता चुनें'
-            : 'Check live & disputed games and set winners'}
-        </p>
-        <div className="grid grid-cols-4 sm:flex items-center gap-1 p-1 rounded-xl bg-slate-200/80 dark:bg-slate-800">
-          {tabs.map((tab) => (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: '', label: 'All' },
+            { id: 'HOLD', label: 'Hold / Dispute' },
+            { id: 'RUNNING', label: 'Running' },
+            { id: 'WAITING', label: 'Open / Waiting' },
+            { id: 'COMPLETED', label: 'Completed' },
+          ].map((tab) => (
             <button
-              key={tab.id}
+              key={tab.id || 'all'}
               type="button"
-              onClick={() => {
-                setFilter(tab.id);
-                setPage(1);
-              }}
-              className={`min-h-[38px] px-2.5 sm:px-3.5 text-xs sm:text-sm font-bold rounded-lg cursor-pointer whitespace-nowrap transition-colors ${
-                filter === tab.id
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              onClick={() => { setStatusFilter(tab.id); setPage(1); }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                statusFilter === tab.id
+                  ? 'bg-teal-700 text-white'
+                  : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
               }`}
             >
-              {lang === 'hi' ? tab.hi : tab.en}
+              {tab.label}
             </button>
           ))}
         </div>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && (setPage(1), load(1, statusFilter, search))}
+              placeholder={lang === 'hi' ? 'रूम कोड, खिलाड़ी खोजें...' : 'Search room code, player...'}
+              className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => load(page, statusFilter, search)}
+            className="h-9 px-3 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
-      {loading ? (
-        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-[60px] animate-pulse" />
-          ))}
-        </div>
-      ) : matches.length === 0 ? (
-        <div className="p-8 text-center rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <p className="text-base font-bold text-slate-700 dark:text-slate-300">
-            {lang === 'hi' ? 'कोई मैच नहीं मिला' : 'No matches found'}
-          </p>
-        </div>
-      ) : (
-        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-          {matches.map((m, idx) => {
-            const rowNum = (page - 1) * PAGE_SIZE + idx + 1;
+      <div className="space-y-2.5">
+        {battles.length === 0 && !loading ? (
+          <div className="p-8 text-center rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-500">
+            No battles found.
+          </div>
+        ) : (
+          battles.map((b) => {
+            const id = String(b._id || b.id);
+            const st = String(b.status || b.state || 'OPEN').toUpperCase();
             return (
               <div
-                key={m.id}
-                className="px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                key={id}
+                className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
-                <div className="min-w-0 flex items-center gap-2">
-                  <span className="text-xs font-extrabold tabular-nums text-slate-400 w-5 shrink-0">
-                    {rowNum}.
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-slate-100 truncate leading-tight">
-                      {m.player1Name} <span className="text-xs font-bold text-slate-400">vs</span> {m.player2Name}
-                    </div>
-                    <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                      <span className="font-mono">{lang === 'hi' ? 'रूम' : 'Room'} {m.roomCode}</span>
-                      <span>·</span>
-                      <span className="tabular-nums">{formatCurrency(m.entryFee)} → <strong className="text-teal-700 dark:text-teal-400">{formatCurrency(m.prizePool)}</strong></span>
-                      {m.winnerName && (
-                        <>
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400 truncate">
-                            <Trophy className="w-3 h-3 shrink-0" />
-                            {m.winnerName}
-                          </span>
-                        </>
-                      )}
-                    </div>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-base font-extrabold">{formatCurrency(Number(b.amount || b.entryFee || 0))}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
+                      {st}
+                    </span>
+                    <span className="text-xs font-bold text-teal-700 dark:text-teal-400">
+                      Room: {b.roomCode || '—'}
+                    </span>
                   </div>
+                  <div className="text-xs text-slate-700 dark:text-slate-300">
+                    Creator: <strong>{b.creator?.username || b.creator?.name || '—'}</strong> ({b.creator?.phone || '—'})
+                    {' '}vs{' '}
+                    Player: <strong>{b.player?.username || b.player?.name || 'Waiting...'}</strong> ({b.player?.phone || '—'})
+                  </div>
+                  <div className="text-[11px] text-slate-400">{formatDateTime(b.createdAt)}</div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="hidden sm:block">
-                    <StatusText status={m.status} lang={lang} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelected(m);
-                      setReason('');
-                    }}
-                    className="min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-slate-100 cursor-pointer whitespace-nowrap"
-                  >
-                    {m.status === 'disputed' || m.status === 'live'
-                      ? lang === 'hi'
-                        ? 'फैसला'
-                        : 'Decide'
-                      : lang === 'hi'
-                        ? 'देखें'
-                        : 'View'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => { setSelected(b); setRoomInput(b.roomCode || ''); setLkResult(null); }}
+                  className="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Manage Match</span>
+                </button>
               </div>
             );
-          })}
-        </div>
-      )}
+          })
+        )}
+      </div>
 
-      <PaginationBar
-        page={page}
-        limit={PAGE_SIZE}
-        total={total}
-        totalPages={totalPages}
-        lang={lang}
-        loading={loading}
-        onPageChange={(next) => {
-          setPage(next);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
+      <PaginationBar page={page} totalPages={totalPages} onPageChange={setPage} />
 
-      {/* Match Detail & Winner Settlement Modal */}
-      <Dialog
-        open={Boolean(selected)}
-        onClose={() => setSelected(null)}
-        title={selected ? `${selected.player1Name} vs ${selected.player2Name}` : ''}
-        subtitle={selected ? `${lang === 'hi' ? 'रूम' : 'Room'} ${selected.roomCode}` : ''}
-        size="md"
-      >
+      <Dialog open={!!selected} onClose={() => setSelected(null)} title={`Manage Match — Room ${selected?.roomCode || '—'}`}>
         {selected && (
-          <div className="space-y-5">
+          <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3">
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                <div className="text-sm font-semibold text-slate-500">{lang === 'hi' ? 'एंट्री' : 'Entry'}</div>
-                <div className="text-2xl font-extrabold tabular-nums">{formatCurrency(selected.entryFee)}</div>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 space-y-1">
+                <div className="font-bold">Creator: {selected.creator?.username || selected.creator?.name}</div>
+                <div>Phone: {selected.creator?.phone}</div>
+                <div>Result: <strong>{selected.results?.creator?.result || 'NONE'}</strong></div>
+                {selected.results?.creator?.screenshot && (
+                  <a href={resolveMediaUrl(selected.results.creator.screenshot)} target="_blank" rel="noreferrer" className="text-teal-600 underline font-bold block">
+                    View Creator Screenshot
+                  </a>
+                )}
               </div>
-              <div className="p-4 rounded-xl bg-teal-50/70 dark:bg-teal-950/30">
-                <div className="text-sm font-semibold text-teal-800 dark:text-teal-300">{lang === 'hi' ? 'इनाम' : 'Prize'}</div>
-                <div className="text-2xl font-extrabold tabular-nums text-teal-700 dark:text-teal-400">
-                  {formatCurrency(selected.prizePool)}
-                </div>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 space-y-1">
+                <div className="font-bold">Player: {selected.player?.username || selected.player?.name || '—'}</div>
+                <div>Phone: {selected.player?.phone || '—'}</div>
+                <div>Result: <strong>{selected.results?.player?.result || 'NONE'}</strong></div>
+                {selected.results?.player?.screenshot && (
+                  <a href={resolveMediaUrl(selected.results.player.screenshot)} target="_blank" rel="noreferrer" className="text-teal-600 underline font-bold block">
+                    View Player Screenshot
+                  </a>
+                )}
               </div>
             </div>
 
-            {selected.disputeNote && (
-              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-[15px] font-medium text-amber-900 dark:text-amber-200">
-                {selected.disputeNote}
-              </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={roomInput}
+                onChange={(e) => setRoomInput(e.target.value)}
+                placeholder="8-digit Room Code"
+                className="flex-1 h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+              <button
+                type="button"
+                onClick={() => handleSetRoomCode(selected)}
+                className="px-3 h-9 rounded-lg bg-slate-800 text-white font-bold cursor-pointer"
+              >
+                Set Room
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCheckLkResult(selected)}
+                className="px-3 h-9 rounded-lg bg-sky-600 text-white font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>LK API</span>
+              </button>
+            </div>
+
+            {lkResult && (
+              <pre className="p-2.5 rounded-lg bg-slate-900 text-emerald-300 overflow-x-auto text-[11px]">
+                {JSON.stringify(lkResult, null, 2)}
+              </pre>
             )}
 
-            {(selected.status === 'disputed' || selected.status === 'live') && isSuperAdmin && (
-              <form onSubmit={handleResolve} className="space-y-4 pt-3 border-t border-slate-200 dark:border-slate-800">
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
-                  {lang === 'hi' ? 'कौन जीता? चुनें:' : 'Choose Result:'}
-                </h3>
-                <div className="space-y-2.5">
-                  {[
-                    { id: 'player1_win', label: `${selected.player1Name} ${lang === 'hi' ? 'जीता' : 'Wins'}` },
-                    { id: 'player2_win', label: `${selected.player2Name} ${lang === 'hi' ? 'जीता' : 'Wins'}` },
-                    { id: 'cancel_refund', label: lang === 'hi' ? 'रद्द करें और दोनों के पैसे लौटाएं' : 'Cancel & Refund Both' },
-                  ].map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setResolution(opt.id as typeof resolution)}
-                      className={`w-full min-h-[52px] px-4 rounded-xl border text-left text-[15px] font-bold cursor-pointer transition-colors ${
-                        resolution === opt.id
-                          ? 'border-teal-700 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300'
-                          : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  required
-                  minLength={6}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder={lang === 'hi' ? 'कारण लिखें (जैसे: स्क्रीनशॉट देखा)' : 'Write reason (e.g. checked proof)'}
-                  className="w-full min-h-[48px] px-4 text-base rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                />
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => handleDeclareWinner(selected, 'creator')}
+                className="px-3 py-2 rounded-lg bg-emerald-600 text-white font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>Creator Won</span>
+              </button>
+              {selected.player && (
                 <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full min-h-[52px] rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-base font-bold cursor-pointer disabled:opacity-60"
+                  type="button"
+                  onClick={() => handleDeclareWinner(selected, 'player')}
+                  className="px-3 py-2 rounded-lg bg-emerald-600 text-white font-bold flex items-center gap-1 cursor-pointer"
                 >
-                  {submitting
-                    ? '...'
-                    : lang === 'hi'
-                      ? 'फैसला पक्का करें'
-                      : 'Save Result'}
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Player Won</span>
                 </button>
-              </form>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={() => handleCancelBattle(selected)}
+                className="px-3 py-2 rounded-lg bg-red-600 text-white font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Cancel & Refund</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleReverseBattle(selected)}
+                className="px-3 py-2 rounded-lg bg-amber-600 text-white font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reverse Result</span>
+              </button>
+            </div>
           </div>
         )}
       </Dialog>

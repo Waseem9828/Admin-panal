@@ -4,30 +4,31 @@ import type { Lang } from '../utils/i18n';
 
 interface PaginationBarProps {
   page: number;
-  limit: number;
-  total: number;
+  limit?: number;
+  total?: number;
   totalPages: number;
-  lang: Lang;
+  lang?: Lang;
   loading?: boolean;
   onPageChange: (nextPage: number) => void;
 }
 
 export function PaginationBar({
   page,
-  limit,
+  limit = 30,
   total,
   totalPages,
-  lang,
+  lang = 'en',
   loading = false,
   onPageChange,
 }: PaginationBarProps) {
-  const from = total === 0 ? 0 : (page - 1) * limit + 1;
-  const to = Math.min(page * limit, total);
+  const effectiveTotal = total ?? totalPages * limit;
+  const from = effectiveTotal === 0 ? 0 : (page - 1) * limit + 1;
+  const to = Math.min(page * limit, effectiveTotal);
 
   return (
     <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
       <div className="text-xs sm:text-sm font-bold tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-        {from}–{to} <span className="text-slate-400 font-semibold">/</span> {total}
+        {total !== undefined ? `${from}–${to} / ${effectiveTotal}` : `Page ${page} / ${totalPages}`}
       </div>
 
       <div className="flex items-center gap-1.5">

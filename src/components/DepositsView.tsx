@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { RefreshCw, Search, Trash2 } from 'lucide-react';
 import { apiRequest, resolveMediaUrl } from '../services/api';
 import { formatCurrency, formatDateTime } from '../utils/format';
 import type { Lang } from '../utils/i18n';
@@ -42,23 +42,23 @@ export function DepositsView({ lang, onNotify }: DepositsViewProps) {
   const filtered = rows.filter((r) => {
     const st = String(r.status || '').toUpperCase();
     if (filter === 'pending') return ['PENDING', 'REQUESTED', 'INITIATED', '2'].includes(st);
-    if (filter === 'approved') return ['APPROVED', 'SUCCESS', 'PAID', 'COMPLETED'].includes(st);
-    if (filter === 'rejected') return ['REJECTED', 'FAILED', 'CANCELLED'].includes(st);
+    if (filter === 'approved') return ['APPROVED', 'SUCCESS', 'PAID', 'COMPLETED', '1'].includes(st);
+    if (filter === 'rejected') return ['REJECTED', 'FAILED', 'CANCELLED', '0'].includes(st);
     return true;
   });
 
-  async function handleAction(row: any, action: 'approve' | 'reject' | 'delete') {
+  async function handleDelete(row: any) {
     const id = String(row._id || row.id);
     setBusyId(id);
     try {
-      await apiRequest(`/api/admin/deposits/${action}`, {
+      await apiRequest('/api/admin/deposits/delete', {
         method: 'POST',
         body: JSON.stringify({ id, depositId: id }),
       });
-      onNotify(`Deposit ${action}d`);
+      onNotify('Deposit deleted');
       load(page, search);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : `Failed to ${action}`, 'error');
+      onNotify(err instanceof Error ? err.message : 'Failed to delete', 'error');
     } finally {
       setBusyId('');
     }
@@ -116,6 +116,7 @@ export function DepositsView({ lang, onNotify }: DepositsViewProps) {
             const id = String(r._id || r.id);
             const st = String(r.status || 'PENDING').toUpperCase();
             const isPending = ['PENDING', 'REQUESTED', 'INITIATED', '2'].includes(st);
+            const isApproved = ['APPROVED', 'SUCCESS', 'PAID', 'COMPLETED', '1'].includes(st);
             const img = resolveMediaUrl(r.screenshot || r.image);
 
             return (
@@ -130,15 +131,15 @@ export function DepositsView({ lang, onNotify }: DepositsViewProps) {
                       className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                         isPending
                           ? 'bg-amber-100 text-amber-800'
-                          : ['APPROVED', 'SUCCESS', 'PAID', 'COMPLETED'].includes(st)
+                          : isApproved
                             ? 'bg-emerald-100 text-emerald-800'
                             : 'bg-red-100 text-red-800'
                       }`}
                     >
-                      {st}
+                      {st === '1' ? 'APPROVED' : st === '2' ? 'PENDING' : st === '0' ? 'FAILED' : st}
                     </span>
                     <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                      {r.phone || r.user?.phone || '—'} ({r.userName || r.user?.name || 'Player'})
+                      {r.phone || r.userPhone || '—'} ({r.userName || 'Player'})
                     </span>
                   </div>
                   <div className="text-xs text-slate-600 dark:text-slate-400 break-all">
@@ -152,34 +153,12 @@ export function DepositsView({ lang, onNotify }: DepositsViewProps) {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  {isPending && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={busyId === id}
-                        onClick={() => handleAction(r, 'approve')}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Approve</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === id}
-                        onClick={() => handleAction(r, 'reject')}
-                        className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        <span>Reject</span>
-                      </button>
-                    </>
-                  )}
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     disabled={busyId === id}
-                    onClick={() => handleAction(r, 'delete')}
-                    className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-500 hover:text-red-600 cursor-pointer"
+                    onClick={() => handleDelete(r)}
+                    className="p-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-500 hover:text-red-600 cursor-pointer"
                     title="Delete"
                   >
                     <Trash2 className="w-4 h-4" />

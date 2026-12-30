@@ -1,0 +1,6 @@
+{
+  "name": "LudoOps Admin Panel",
+  "description": "Operations console and financial ledger management system for Ludo platform administration, RBAC security, deposits, withdrawals, four-bucket wallets, matches, and audit trails.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

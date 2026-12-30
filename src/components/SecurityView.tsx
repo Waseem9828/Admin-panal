@@ -27,8 +27,8 @@ export function SecurityView({ onNotify }: SecurityViewProps) {
         apiRequest<any>('/api/admin/admins').catch(() => ({ data: [] })),
         apiRequest<any>('/api/admin/devices').catch(() => ({ data: [], strictDeviceLock: false })),
       ]);
-      setAdmins(Array.isArray(admRes?.data) ? admRes.data : []);
-      setDevices(Array.isArray(devRes?.data) ? devRes.data : []);
+      setAdmins(Array.isArray(admRes?.data) ? admRes.data : (Array.isArray(admRes?.admins) ? admRes.admins : []));
+      setDevices(Array.isArray(devRes?.devices) ? devRes.devices : (Array.isArray(devRes?.data) ? devRes.data : []));
       setStrictLock(Boolean(devRes?.strictDeviceLock));
     } finally {
       setLoading(false);

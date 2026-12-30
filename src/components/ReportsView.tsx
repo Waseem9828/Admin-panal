@@ -20,15 +20,18 @@ export function ReportsView({ lang }: ReportsViewProps) {
       if (activeTab === 'commission') {
         const res = await apiRequest<any>('/api/admin/commission-reports');
         setSummary(res?.summary || res?.data?.summary || null);
-        setRows(res?.reports || res?.data?.reports || res?.data || []);
+        const list = res?.reports || res?.data?.reports || res?.data || [];
+        setRows(Array.isArray(list) ? list : []);
       } else if (activeTab === 'bonus') {
         const res = await apiRequest<any>('/api/admin/bonus/1');
         setSummary(null);
-        setRows(res?.data || []);
+        const list = res?.transactions || res?.bonus || res?.data?.transactions || res?.data || [];
+        setRows(Array.isArray(list) ? list : []);
       } else {
         const res = await apiRequest<any>('/api/admin/penalty/1');
         setSummary(null);
-        setRows(res?.data || []);
+        const list = res?.transactions || res?.penalty || res?.data?.transactions || res?.data || [];
+        setRows(Array.isArray(list) ? list : []);
       }
     } catch {
       setRows([]);
@@ -76,28 +79,30 @@ export function ReportsView({ lang }: ReportsViewProps) {
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
             <div className="text-xs font-bold text-slate-500">Total Commission</div>
-            <div className="text-lg font-extrabold">{formatCurrency(Number(summary.totalCommission || 0))}</div>
+            <div className="text-lg font-extrabold">{formatCurrency(Number(summary.totalPlatformCommission ?? summary.totalCommission ?? 0))}</div>
           </div>
           <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-            <div className="text-xs font-bold text-slate-500">Total Pool</div>
-            <div className="text-lg font-extrabold">{formatCurrency(Number(summary.totalPool || 0))}</div>
+            <div className="text-xs font-bold text-slate-500">Total Battle Pool</div>
+            <div className="text-lg font-extrabold">{formatCurrency(Number(summary.totalBattlePool ?? summary.totalPool ?? 0))}</div>
           </div>
           <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-            <div className="text-xs font-bold text-slate-500">Total Matches</div>
-            <div className="text-lg font-extrabold">{Number(summary.totalMatches || rows.length || 0)}</div>
+            <div className="text-xs font-bold text-slate-500">Settled Matches</div>
+            <div className="text-lg font-extrabold">{Number(summary.settledBattlesCount ?? summary.totalMatches ?? rows.length ?? 0)}</div>
           </div>
         </div>
       )}
 
       <div className="space-y-2">
-        {(Array.isArray(rows) ? rows : []).map((r, idx) => (
+        {rows.map((r, idx) => (
           <div
             key={r._id || idx}
             className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs"
           >
             <div>
               <div className="font-bold">
-                {r.phone || r.user?.phone || r.roomCode || 'Entry'} — {r.description || r.type || r.status || ''}
+                {r.phone || r.user?.phone || (r.roomCode ? `Room ${r.roomCode}` : 'Entry')}
+                {r.creatorName || r.joinerName ? ` (${r.creatorName || '—'} vs ${r.joinerName || '—'})` : ''}
+                {r.description ? ` — ${r.description}` : ''}
               </div>
               <div className="text-[11px] text-slate-400">{formatDateTime(r.createdAt || r.settledAt)}</div>
             </div>
@@ -106,7 +111,7 @@ export function ReportsView({ lang }: ReportsViewProps) {
             </div>
           </div>
         ))}
-        {!loading && (!Array.isArray(rows) || rows.length === 0) && (
+        {!loading && rows.length === 0 && (
           <div className="p-8 text-center rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-500">
             No records found.
           </div>

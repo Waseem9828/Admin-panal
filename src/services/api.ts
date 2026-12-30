@@ -2,6 +2,11 @@ const TOKEN_KEY = 'ludoops_admin_token';
 const BASE_URL_KEY = 'ludoops_api_base_url';
 const DEVICE_ID_KEY = 'ludoops_admin_device_id';
 
+let unauthorizedHandler: ((msg: string) => void) | null = null;
+export function setOnUnauthorized(cb: (msg: string) => void): void {
+  unauthorizedHandler = cb;
+}
+
 export const DEFAULT_TENANT_DOMAINS = [
   { label: 'Ludo King Adda', url: 'https://ludokingadda.com' },
   { label: 'Ludo League', url: 'https://ludoleague.online' },
@@ -60,6 +65,13 @@ export class ApiError extends Error {
   }
 }
 
+export function getDeviceName(): string {
+  const ua = navigator.userAgent || '';
+  const os = /Android/i.test(ua) ? 'Android Phone' : /iPhone|iPad|iPod/i.test(ua) ? 'iPhone/iPad' : /Windows/i.test(ua) ? 'Windows PC' : /Mac/i.test(ua) ? 'Mac' : 'Device';
+  const br = /Edg/i.test(ua) ? 'Edge' : /Chrome/i.test(ua) ? 'Chrome' : /Safari/i.test(ua) ? 'Safari' : /Firefox/i.test(ua) ? 'Firefox' : 'Browser';
+  return `${os} (${br})`;
+}
+
 export async function apiRequest<T = any>(
   path: string,
   options: RequestInit & { idempotencyKey?: string } = {}
@@ -67,10 +79,12 @@ export async function apiRequest<T = any>(
   const base = getApiBaseUrl();
   const token = getToken();
   const deviceId = getDeviceId();
+  const deviceName = getDeviceName();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'x-device-id': deviceId,
     'x-admin-device-id': deviceId,
+    'x-device-name': deviceName,
     ...((options.headers as Record<string, string>) || {}),
   };
   if (token) {
@@ -86,7 +100,13 @@ export async function apiRequest<T = any>(
   });
 
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || data?.success === false && response.status >= 400) {
+  if (response.status === 401 && token && !path.includes('/login')) {
+    const msg = data?.message || 'Session expired. Logged out.';
+    setToken('');
+    if (unauthorizedHandler) unauthorizedHandler(msg);
+    throw new ApiError(msg, 401);
+  }
+  if (!response.ok || (data?.success === false && response.status >= 400)) {
     throw new ApiError(data?.message || data?.error || `Request failed (${response.status})`, response.status);
   }
   return data as T;

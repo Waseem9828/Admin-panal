@@ -27,7 +27,7 @@ import { SettingsView } from './components/SettingsView';
 import { ToolsView } from './components/ToolsView';
 import { UsersView } from './components/UsersView';
 import { WithdrawalsView } from './components/WithdrawalsView';
-import { apiRequest, getApiBaseUrl, getToken, setToken } from './services/api';
+import { apiRequest, getApiBaseUrl, getDeviceName, getToken, setOnUnauthorized, setToken } from './services/api';
 import type { AdminUser, NavModuleId } from './types/admin';
 import { navLabels, uiText, type Lang } from './utils/i18n';
 
@@ -112,6 +112,33 @@ export default function App() {
       setToast((prev) => (prev?.msg === msg ? null : prev));
     }, 4500);
   }
+
+  useEffect(() => {
+    setOnUnauthorized((msg) => {
+      setToken('');
+      setAdmin(null);
+      setActive('dashboard');
+      notify(msg, 'error');
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!admin) return;
+    const sendHeartbeat = () => {
+      if (document.visibilityState !== 'visible') return;
+      apiRequest('/api/admin/devices/heartbeat', {
+        method: 'POST',
+        body: JSON.stringify({ deviceName: getDeviceName() }),
+      }).catch(() => {});
+    };
+    sendHeartbeat();
+    const timer = window.setInterval(sendHeartbeat, 20000);
+    document.addEventListener('visibilitychange', sendHeartbeat);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', sendHeartbeat);
+    };
+  }, [admin]);
 
   function handleLogout() {
     setToken('');

@@ -37,6 +37,8 @@ export function SecurityView({ onNotify }: SecurityViewProps) {
 
   useEffect(() => {
     loadAll();
+    const timer = window.setInterval(loadAll, 20000);
+    return () => window.clearInterval(timer);
   }, []);
 
   async function handleCreateAdmin(e: React.FormEvent) {
@@ -188,14 +190,30 @@ export function SecurityView({ onNotify }: SecurityViewProps) {
             key={d._id || d.deviceId}
             className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
           >
-            <div>
-              <div className="font-bold flex items-center gap-1.5">
+            <div className="space-y-1">
+              <div className="font-bold flex flex-wrap items-center gap-1.5">
                 <Smartphone className="w-4 h-4 text-teal-600" />
-                <span>{d.deviceId}</span>
-                {d.isBlocked && <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px]">BLOCKED</span>}
-                {d.isApproved && !d.isBlocked && <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px]">APPROVED</span>}
+                <span className="text-sm font-extrabold">{d.username || 'admin'}</span>
+                <span className="text-slate-500">• {d.deviceName || d.deviceId}</span>
+                {d.isCurrentDevice && (
+                  <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-bold">THIS PHONE</span>
+                )}
+                {d.isBlocked ? (
+                  <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold">BLOCKED</span>
+                ) : d.status === 'logged_out' ? (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">LOGGED OUT (OTHER PHONE)</span>
+                ) : d.isOnline ? (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">● APP OPEN (ONLINE)</span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">APP CLOSED / OFFLINE</span>
+                )}
               </div>
-              <div className="text-slate-500">User: {d.username} | IP: {d.ip} | Last: {formatDateTime(d.lastActive)}</div>
+              <div className="text-slate-500">
+                OS: {d.os || '—'} | Browser: {d.browser || '—'} | IP: {d.ip || '—'}
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Last Active: {formatDateTime(d.lastActive)} | Last Login: {formatDateTime(d.lastLogin)}
+              </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {!d.isApproved && (

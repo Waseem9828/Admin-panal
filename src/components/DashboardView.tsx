@@ -51,21 +51,23 @@ export function DashboardView({ onNavigate, lang }: DashboardViewProps) {
     );
   }
 
-  const pendingWithdrawalsCount = Number(stats?.pendingWithdrawalsCount ?? stats?.pendingWithdrawals ?? 0);
-  const pendingWithdrawalsAmount = Number(stats?.pendingWithdrawalsAmount ?? 0);
-  const pendingDepositsCount = Number(stats?.pendingDepositsCount ?? stats?.pendingDeposits ?? 0);
-  const pendingKycCount = Number(stats?.pendingKycCount ?? stats?.pendingKyc ?? 0);
-  const totalDeposits = Number(stats?.totalDeposits ?? stats?.totalDepositAmount ?? 0);
-  const todayDeposits = Number(stats?.todayDeposits ?? stats?.todayDepositAmount ?? 0);
-  const totalWithdrawals = Number(stats?.totalWithdrawals ?? stats?.totalWithdrawalAmount ?? 0);
-  const todayWithdrawals = Number(stats?.todayWithdrawals ?? stats?.todayWithdrawalAmount ?? 0);
-  const totalUsers = Number(stats?.totalUsers ?? stats?.usersCount ?? 0);
-  const todayUsers = Number(stats?.todayUsers ?? 0);
-  const liveMatches = Number(stats?.liveMatches ?? stats?.runningBattles ?? stats?.runningGames ?? 0);
-  const holdMatches = Number(stats?.holdMatches ?? stats?.holdBattles ?? stats?.holdGames ?? 0);
-  const totalCommission = Number(stats?.totalCommission ?? stats?.platformRevenue ?? stats?.commissionEarned ?? 0);
-  const todayCommission = Number(stats?.todayCommission ?? 0);
-  const totalWalletBalance = Number(stats?.totalWalletBalance ?? stats?.totalUserBalance ?? 0);
+  const pendingWithdrawalsCount = Number(stats?.pendingWithdrawals ?? stats?.transactions?.pendingPayout?.totalCount ?? 0);
+  const pendingWithdrawalsAmount = Number(stats?.transactions?.pendingPayout?.totalAmount ?? 0);
+  const pendingDepositsCount = Number(stats?.pendingDeposits ?? stats?.transactions?.pendingDeposit?.totalCount ?? 0);
+  const pendingDepositsAmount = Number(stats?.transactions?.pendingDeposit?.totalAmount ?? 0);
+  const pendingKycCount = Number(stats?.pendingKyc ?? stats?.users?.pendingKyc ?? 0);
+  const totalDeposits = Number(stats?.totalApprovedDepositsAmount ?? stats?.transactions?.successDeposits?.totalAmount ?? 0);
+  const totalDepositsCount = Number(stats?.transactions?.successDeposits?.totalCount ?? 0);
+  const totalWithdrawals = Number(stats?.totalApprovedWithdrawalsAmount ?? stats?.transactions?.successPayout?.totalAmount ?? 0);
+  const totalWithdrawalsCount = Number(stats?.transactions?.successPayout?.totalCount ?? 0);
+  const totalUsers = Number(stats?.totalUsers ?? stats?.users?.totalCount ?? 0);
+  const liveMatches = Number(stats?.activeBattles ?? stats?.challenges?.playingCount?.[0]?.totalCount ?? 0);
+  const holdMatches = Number(stats?.disputedBattles ?? stats?.challenges?.holdCount?.[0]?.count ?? 0);
+  const completedMatches = Number(stats?.completedBattles ?? stats?.challenges?.resolved?.[0]?.totalCount ?? 0);
+  const totalCommission = Number(stats?.challenges?.commissionCount?.[0]?.totalSum ?? 0);
+  const totalWalletBalance = Number(stats?.totalWalletBalance ?? stats?.users?.totalSum ?? 0);
+  const totalBonus = Number(stats?.accounts?.totalAmountBonus ?? 0);
+  const totalPenalty = Number(stats?.accounts?.totalAmountPenalty ?? 0);
 
   return (
     <div className="space-y-3 sm:space-y-5">
@@ -104,11 +106,9 @@ export function DashboardView({ onNavigate, lang }: DashboardViewProps) {
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="text-2xl font-extrabold tabular-nums">{pendingWithdrawalsCount}</span>
-                  {pendingWithdrawalsAmount > 0 && (
-                    <span className="text-sm font-bold text-amber-800 dark:text-amber-300">
-                      {formatCurrency(pendingWithdrawalsAmount)}
-                    </span>
-                  )}
+                  <span className="text-sm font-bold text-amber-800 dark:text-amber-300">
+                    {formatCurrency(pendingWithdrawalsAmount)}
+                  </span>
                 </div>
               </div>
               <ArrowRight className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0" />
@@ -124,7 +124,12 @@ export function DashboardView({ onNavigate, lang }: DashboardViewProps) {
                   <ArrowDownToLine className="w-4 h-4" />
                   <span>{lang === 'hi' ? 'बाकी जमा' : 'Pending Deposits'}</span>
                 </div>
-                <div className="mt-1 text-2xl font-extrabold tabular-nums">{pendingDepositsCount}</div>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="text-2xl font-extrabold tabular-nums">{pendingDepositsCount}</span>
+                  <span className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
+                    {formatCurrency(pendingDepositsAmount)}
+                  </span>
+                </div>
               </div>
               <ArrowRight className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
             </button>
@@ -153,14 +158,12 @@ export function DashboardView({ onNavigate, lang }: DashboardViewProps) {
             >
               <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 text-xs font-bold">
                 <ArrowDownToLine className="w-4 h-4" />
-                <span>{lang === 'hi' ? 'कुल जमा' : 'Total Deposits'}</span>
+                <span>{lang === 'hi' ? 'कुल पास जमा' : 'Approved Deposits'}</span>
               </div>
               <div className="mt-1.5 text-xl sm:text-2xl font-extrabold tabular-nums truncate">
                 {formatCurrency(totalDeposits)}
               </div>
-              <div className="mt-1 text-xs font-semibold text-slate-500">
-                Today: {formatCurrency(todayDeposits)}
-              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-500">{totalDepositsCount} deposits</div>
             </button>
 
             <button
@@ -170,14 +173,12 @@ export function DashboardView({ onNavigate, lang }: DashboardViewProps) {
             >
               <div className="flex items-center gap-1.5 text-rose-700 dark:text-rose-400 text-xs font-bold">
                 <ArrowUpFromLine className="w-4 h-4" />
-                <span>{lang === 'hi' ? 'कुल निकासी' : 'Total Withdrawals'}</span>
+                <span>{lang === 'hi' ? 'कुल पास निकासी' : 'Approved Withdrawals'}</span>
               </div>
               <div className="mt-1.5 text-xl sm:text-2xl font-extrabold tabular-nums truncate">
                 {formatCurrency(totalWithdrawals)}
               </div>
-              <div className="mt-1 text-xs font-semibold text-slate-500">
-                Today: {formatCurrency(todayWithdrawals)}
-              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-500">{totalWithdrawalsCount} payouts</div>
             </button>
 
             <button
@@ -190,7 +191,9 @@ export function DashboardView({ onNavigate, lang }: DashboardViewProps) {
                 <span>{lang === 'hi' ? 'कुल खिलाड़ी' : 'Total Players'}</span>
               </div>
               <div className="mt-1.5 text-xl sm:text-2xl font-extrabold tabular-nums">{totalUsers}</div>
-              <div className="mt-1 text-xs font-semibold text-slate-500">Today: +{todayUsers}</div>
+              <div className="mt-1 text-xs font-semibold text-slate-500">
+                Verified KYC: {Number(stats?.verifiedKyc ?? 0)}
+              </div>
             </button>
 
             <button
@@ -200,11 +203,12 @@ export function DashboardView({ onNavigate, lang }: DashboardViewProps) {
             >
               <div className="flex items-center gap-1.5 text-violet-700 dark:text-violet-400 text-xs font-bold">
                 <Dices className="w-4 h-4" />
-                <span>{lang === 'hi' ? 'लाइव व होल्ड मैच' : 'Live & Hold Matches'}</span>
+                <span>{lang === 'hi' ? 'मैच स्टेटस' : 'Battles Status'}</span>
               </div>
               <div className="mt-1.5 text-xl sm:text-2xl font-extrabold tabular-nums">
                 {liveMatches} Live / {holdMatches} Hold
               </div>
+              <div className="mt-1 text-xs font-semibold text-slate-500">Completed: {completedMatches}</div>
             </button>
 
             <button
@@ -220,7 +224,7 @@ export function DashboardView({ onNavigate, lang }: DashboardViewProps) {
                 {formatCurrency(totalCommission)}
               </div>
               <div className="mt-1 text-xs font-semibold text-slate-500">
-                Today: {formatCurrency(todayCommission)}
+                Bonus: {formatCurrency(totalBonus)} | Penalty: {formatCurrency(totalPenalty)}
               </div>
             </button>
 

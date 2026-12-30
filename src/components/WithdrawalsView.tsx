@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, RefreshCw, Search, Send, Trash2, X } from 'lucide-react';
+import { Check, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { formatCurrency, formatDateTime } from '../utils/format';
 import type { Lang } from '../utils/i18n';
@@ -10,6 +10,18 @@ interface WithdrawalsViewProps {
   role: string;
   lang: Lang;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
+}
+
+function getWithdrawalStatusMeta(r: any): { label: string; kind: 'pending' | 'approved' | 'rejected' } {
+  const num = typeof r.status === 'number' ? r.status : Number(r.status);
+  const txt = String(r.statusText || r.statusStr || r.status || '').toUpperCase();
+  if (num === 2 || ['PENDING', 'REQUESTED'].includes(txt)) {
+    return { label: 'PENDING', kind: 'pending' };
+  }
+  if (num === 1 || ['APPROVED', 'SUCCESS', 'PAID', 'COMPLETED'].includes(txt)) {
+    return { label: txt === '1' ? 'APPROVED' : (txt || 'APPROVED'), kind: 'approved' };
+  }
+  return { label: txt === '0' ? 'REJECTED' : (txt || 'REJECTED'), kind: 'rejected' };
 }
 
 export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
@@ -45,11 +57,9 @@ export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
   }, [page]);
 
   const filtered = rows.filter((r) => {
-    const st = String(r.status || '').toUpperCase();
-    if (filter === 'pending') return ['PENDING', 'REQUESTED', '2'].includes(st);
-    if (filter === 'approved') return ['APPROVED', 'SUCCESS', 'PAID', 'COMPLETED'].includes(st);
-    if (filter === 'rejected') return ['REJECTED', 'FAILED', 'CANCELLED'].includes(st);
-    return true;
+    const meta = getWithdrawalStatusMeta(r);
+    if (filter === 'all') return true;
+    return meta.kind === filter;
   });
 
   async function handleApprove() {
@@ -86,20 +96,6 @@ export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
       load(page, search);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Reject failed', 'error');
-    } finally {
-      setBusyId('');
-    }
-  }
-
-  async function handlePgPayout(row: any) {
-    const id = String(row._id || row.id);
-    setBusyId(id);
-    try {
-      const res = await apiRequest<any>(`/api/admin/withdraw/pgapi/${id}`, { method: 'POST' });
-      onNotify(res?.message || 'Payout triggered');
-      load(page, search);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Payout failed', 'error');
     } finally {
       setBusyId('');
     }
@@ -159,7 +155,7 @@ export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
             className="h-9 px-3 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{lang === 'hi' ? 'रिफ्रेश' : 'Refresh'}</span>
+            <span>Refresh</span>
           </button>
         </div>
       </div>
@@ -172,12 +168,14 @@ export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
         ) : (
           filtered.map((r) => {
             const id = String(r._id || r.id);
-            const st = String(r.status || 'PENDING').toUpperCase();
-            const isPending = ['PENDING', 'REQUESTED', '2'].includes(st);
-            const upi = r.upiId || r.paymentDetails?.upiId;
-            const acc = r.accountNumber || r.paymentDetails?.accountNumber;
-            const ifsc = r.ifscCode || r.paymentDetails?.ifscCode || r.paymentDetails?.ifsc;
-            const holder = r.accountHolderName || r.paymentDetails?.holderName || r.userName || r.name;
+            const meta = getWithdrawalStatusMeta(r);
+            const isPending = meta.kind === 'pending';
+            const upi = r.upiId || r.upi || r.paymentDetails?.upiId;
+            const acc = r.accountNumber || r.bank?.accountNumber || r.paymentDetails?.accountNumber;
+            const ifsc = r.ifscCode || r.ifsc || r.bank?.IFSCCode || r.paymentDetails?.ifsc;
+            const bankName = r.bankName || r.bank?.bankName || r.paymentDetails?.bankName;
+            const holder = r.holderName || r.holder_name || r.userName || r.user?.username || 'Player';
+            const phone = r.phone || r.user?.phone || '—';
 
             return (
               <div
@@ -191,25 +189,26 @@ export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                        isPending
+                        meta.kind === 'pending'
                           ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                          : ['APPROVED', 'SUCCESS', 'PAID', 'COMPLETED'].includes(st)
+                          : meta.kind === 'approved'
                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
                             : 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
                       }`}
                     >
-                      {st}
+                      {meta.label}
                     </span>
                     <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                      {r.phone || r.mobile || '—'} ({holder || 'Player'})
+                      {phone} ({holder})
                     </span>
                   </div>
                   <div className="text-xs text-slate-600 dark:text-slate-400 break-all">
-                    {upi ? `UPI: ${upi}` : ''}
-                    {acc ? ` | A/C: ${acc} (IFSC: ${ifsc || '—'})` : ''}
-                    {r.utr ? ` | UTR: ${r.utr}` : ''}
+                    {r.paymentMethod || 'UPI'}
+                    {upi ? ` | UPI: ${upi}` : ''}
+                    {acc ? ` | A/C: ${acc} (IFSC: ${ifsc || '—'}${bankName ? `, ${bankName}` : ''})` : ''}
+                    {r.reason ? ` | Note: ${r.reason}` : ''}
                   </div>
-                  <div className="text-[11px] text-slate-400">{formatDateTime(r.createdAt)}</div>
+                  <div className="text-[11px] text-slate-400">{formatDateTime(r.createdAt || r.time)}</div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -223,15 +222,6 @@ export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Approve</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === id}
-                        onClick={() => handlePgPayout(r)}
-                        className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Auto Pay</span>
                       </button>
                       <button
                         type="button"

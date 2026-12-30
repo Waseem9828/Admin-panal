@@ -33,11 +33,16 @@ export function KycView({ onNotify }: KycViewProps) {
   }, [tab]);
 
   async function handleDecision(row: any, status: 'VERIFIED' | 'REJECTED') {
-    const id = String(row._id || row.id || row.userId);
+    const id = String(row._id || row.id || row.userId?._id || row.userId);
     try {
       await apiRequest(`/api/admin/update-kyc/${id}`, {
         method: 'POST',
-        body: JSON.stringify({ userId: id, id, status, verified: status === 'VERIFIED' }),
+        body: JSON.stringify({
+          userId: id,
+          id,
+          status: status === 'VERIFIED' ? 1 : 0,
+          verified: status === 'VERIFIED',
+        }),
       });
       onNotify(`KYC ${status === 'VERIFIED' ? 'Approved' : 'Rejected'}`);
       load(tab);
@@ -86,11 +91,17 @@ export function KycView({ onNotify }: KycViewProps) {
           </div>
         ) : (
           rows.map((r) => {
-            const id = String(r._id || r.id || r.userId);
+            const id = String(r._id || r.id || r.userId?._id || r.userId);
             const kd = r.kycDetails || r;
-            const front = resolveMediaUrl(kd.documentImageFront || r.documentImageFront);
-            const back = resolveMediaUrl(kd.documentImageBack || r.documentImageBack);
-            const st = String(r.kycStatus || 'PENDING').toUpperCase();
+            const front = resolveMediaUrl(kd.documentImageFront || r.documentImageFront || r.documentFront);
+            const back = resolveMediaUrl(kd.documentImageBack || r.documentImageBack || r.documentBack);
+            const st = r.status === 1 || r.kycStatus === 'VERIFIED'
+              ? 'VERIFIED'
+              : r.status === 0 || r.kycStatus === 'REJECTED'
+                ? 'REJECTED'
+                : 'PENDING';
+            const displayName = kd.fullName || r.name || r.kycName || r.userId?.username || 'Player';
+            const aadhaar = kd.maskedAadhaar || r.adharCardNo || r.aadhaarNumber || '—';
 
             return (
               <div
@@ -99,14 +110,16 @@ export function KycView({ onNotify }: KycViewProps) {
               >
                 <div className="space-y-1 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-extrabold">{kd.fullName || r.name || r.username || 'Player'}</span>
-                    <span className="font-bold text-slate-500">{r.phone || '—'}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
+                    <span className="text-sm font-extrabold">{displayName}</span>
+                    <span className="font-bold text-slate-500">{r.phone || r.userId?.phone || '—'}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      st === 'VERIFIED' ? 'bg-emerald-100 text-emerald-700' : st === 'REJECTED' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'
+                    }`}>
                       {st}
                     </span>
                   </div>
                   <div className="text-slate-600 dark:text-slate-400">
-                    Aadhaar: {kd.maskedAadhaar || r.aadhaar || '—'} | DOB: {kd.dob || '—'} | Address: {kd.address || '—'}
+                    Aadhaar: {aadhaar} | DOB: {kd.dob ? String(kd.dob).slice(0, 10) : '—'}
                   </div>
                   <div className="flex gap-3">
                     {front && (
@@ -123,24 +136,26 @@ export function KycView({ onNotify }: KycViewProps) {
                   <div className="text-[11px] text-slate-400">{formatDateTime(r.updatedAt || r.createdAt)}</div>
                 </div>
 
-                <div className="flex gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleDecision(r, 'VERIFIED')}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Verify</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDecision(r, 'REJECTED')}
-                    className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>Reject</span>
-                  </button>
-                </div>
+                {st !== 'VERIFIED' && (
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleDecision(r, 'VERIFIED')}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Verify</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDecision(r, 'REJECTED')}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Reject</span>
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })

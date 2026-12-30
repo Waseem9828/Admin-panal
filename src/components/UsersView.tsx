@@ -7,7 +7,6 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  UserPlus,
   Wallet,
 } from 'lucide-react';
 import { apiRequest, getApiBaseUrl } from '../services/api';
@@ -39,11 +38,6 @@ export function UsersView({ lang, onNotify }: UsersViewProps) {
   // History modal
   const [historyModal, setHistoryModal] = useState<{ user: any; data: any } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
-
-  // Create User modal
-  const [createModal, setCreateModal] = useState(false);
-  const [newPhone, setNewPhone] = useState('');
-  const [newName, setNewName] = useState('');
 
   // Unregistered WhatsApp List modal
   const [unregOpen, setUnregOpen] = useState(false);
@@ -133,23 +127,6 @@ export function UsersView({ lang, onNotify }: UsersViewProps) {
     }
   }
 
-  async function handleCreateUser(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      await apiRequest('/api/admin/users/create', {
-        method: 'POST',
-        body: JSON.stringify({ phone: newPhone.trim(), name: newName.trim() }),
-      });
-      onNotify('User created');
-      setCreateModal(false);
-      setNewPhone('');
-      setNewName('');
-      load(1, search);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Create user failed', 'error');
-    }
-  }
-
   async function loadUnreg() {
     setUnregLoading(true);
     try {
@@ -216,14 +193,6 @@ export function UsersView({ lang, onNotify }: UsersViewProps) {
           >
             <MessageCircle className="w-4 h-4" />
             <span>Unregistered WhatsApp List</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setCreateModal(true)}
-            className="h-9 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Create User</span>
           </button>
         </div>
 
@@ -409,35 +378,6 @@ export function UsersView({ lang, onNotify }: UsersViewProps) {
             )}
           </div>
         )}
-      </Dialog>
-
-      {/* Create User Modal */}
-      <Dialog open={createModal} onClose={() => setCreateModal(false)} title="Create New Player">
-        <form onSubmit={handleCreateUser} className="space-y-3">
-          <input
-            type="text"
-            required
-            value={newPhone}
-            onChange={(e) => setNewPhone(e.target.value)}
-            placeholder="10-digit mobile number"
-            className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-          />
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Player Name (optional)"
-            className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-          />
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-xs font-bold cursor-pointer">
-              Cancel
-            </button>
-            <button type="submit" className="px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-bold cursor-pointer">
-              Create User
-            </button>
-          </div>
-        </form>
       </Dialog>
 
       {/* Unregistered WhatsApp List Modal */}

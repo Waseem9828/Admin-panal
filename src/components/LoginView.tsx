@@ -1,12 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowRight, Globe, ShieldCheck } from 'lucide-react';
-import {
-  apiRequest,
-  DEFAULT_TENANT_DOMAINS,
-  getApiBaseUrl,
-  setApiBaseUrl,
-  setToken,
-} from '../services/api';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { apiRequest, getApiBaseUrl, setToken } from '../services/api';
 import type { AdminUser } from '../types/admin';
 import loginVisual from '../assets/images/ludo_king_adda_banner.jpg';
 
@@ -15,10 +9,6 @@ interface LoginViewProps {
 }
 
 export function LoginView({ onSuccess }: LoginViewProps) {
-  const [siteUrl, setSiteUrl] = useState<string>(() => getApiBaseUrl());
-  const [customMode, setCustomMode] = useState<boolean>(
-    () => !DEFAULT_TENANT_DOMAINS.some((d) => d.url === getApiBaseUrl())
-  );
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -27,12 +17,6 @@ export function LoginView({ onSuccess }: LoginViewProps) {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    const cleanedUrl = siteUrl.trim().replace(/\/+$/, '');
-    if (!cleanedUrl.startsWith('http')) {
-      setError('Please enter a valid https:// backend domain URL.');
-      return;
-    }
-    setApiBaseUrl(cleanedUrl);
     setLoading(true);
     try {
       const res = await apiRequest<any>('/api/admin/login', {
@@ -55,7 +39,7 @@ export function LoginView({ onSuccess }: LoginViewProps) {
         lastLogin: new Date().toISOString(),
         createdAt: rawAdmin?.createdAt || new Date().toISOString(),
       };
-      onSuccess(mappedAdmin, cleanedUrl);
+      onSuccess(mappedAdmin, getApiBaseUrl());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed.');
     } finally {
@@ -102,7 +86,7 @@ export function LoginView({ onSuccess }: LoginViewProps) {
           <div className="hidden lg:flex items-center gap-2.5 text-teal-700 dark:text-teal-400">
             <ShieldCheck className="w-7 h-7" />
             <span className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-              LudoOps Admin
+              Ludo King Adda
             </span>
           </div>
 
@@ -111,7 +95,7 @@ export function LoginView({ onSuccess }: LoginViewProps) {
               Admin Sign In
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Select your tenant backend domain and enter your admin credentials.
+              Enter your Ludo King Adda admin credentials to continue.
             </p>
           </div>
 
@@ -122,59 +106,6 @@ export function LoginView({ onSuccess }: LoginViewProps) {
           )}
 
           <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1.5">
-                Tenant Backend URL
-              </label>
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {DEFAULT_TENANT_DOMAINS.map((d) => {
-                  const active = !customMode && siteUrl === d.url;
-                  return (
-                    <button
-                      key={d.url}
-                      type="button"
-                      onClick={() => {
-                        setCustomMode(false);
-                        setSiteUrl(d.url);
-                      }}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-teal-700 text-white border-teal-700'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {d.label}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => setCustomMode(true)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                    customMode
-                      ? 'bg-teal-700 text-white border-teal-700'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  Custom URL
-                </button>
-              </div>
-              <div className="relative">
-                <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="url"
-                  required
-                  value={siteUrl}
-                  onChange={(e) => {
-                    setCustomMode(true);
-                    setSiteUrl(e.target.value);
-                  }}
-                  placeholder="https://ludokingadda.com"
-                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
-                />
-              </div>
-            </div>
-
             <div>
               <label className="block text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1.5">
                 Admin Username / Mobile

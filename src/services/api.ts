@@ -1,17 +1,11 @@
 const TOKEN_KEY = 'ludoops_admin_token';
-const BASE_URL_KEY = 'ludoops_api_base_url';
 const DEVICE_ID_KEY = 'ludoops_admin_device_id';
+const FIXED_BACKEND_URL = 'https://ludokingadda.com';
 
 let unauthorizedHandler: ((msg: string) => void) | null = null;
 export function setOnUnauthorized(cb: (msg: string) => void): void {
   unauthorizedHandler = cb;
 }
-
-export const DEFAULT_TENANT_DOMAINS = [
-  { label: 'Ludo King Adda', url: 'https://ludokingadda.com' },
-  { label: 'Ludo League', url: 'https://ludoleague.online' },
-  { label: 'KKR Players', url: 'https://kkrplayers.com' },
-];
 
 export function getToken(): string {
   return localStorage.getItem(TOKEN_KEY) || '';
@@ -26,17 +20,7 @@ export function setToken(token: string): void {
 }
 
 export function getApiBaseUrl(): string {
-  const saved = (localStorage.getItem(BASE_URL_KEY) || '').trim().replace(/\/+$/, '');
-  return saved || 'https://ludokingadda.com';
-}
-
-export function setApiBaseUrl(url: string): void {
-  const cleaned = url.trim().replace(/\/+$/, '');
-  if (cleaned) {
-    localStorage.setItem(BASE_URL_KEY, cleaned);
-  } else {
-    localStorage.removeItem(BASE_URL_KEY);
-  }
+  return FIXED_BACKEND_URL;
 }
 
 export function getDeviceId(): string {

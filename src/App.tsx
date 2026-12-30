@@ -165,7 +165,7 @@ export default function App() {
     );
   }
 
-  const hostLabel = siteUrl.replace(/^https?:\/\//, '');
+  const hostLabel = 'Ludo King Adda';
 
   return (
     <div className="min-h-screen flex bg-slate-100/80 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-x-hidden">

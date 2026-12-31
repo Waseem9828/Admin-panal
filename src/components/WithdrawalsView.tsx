@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { Check, Copy, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { formatCurrency, formatDateTime } from '../utils/format';
 import type { Lang } from '../utils/i18n';
@@ -36,6 +36,15 @@ export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
   const [rejectModal, setRejectModal] = useState<any | null>(null);
   const [rejectReason, setRejectReason] = useState('Invalid bank/UPI details');
   const [busyId, setBusyId] = useState('');
+  const [copiedKey, setCopiedKey] = useState('');
+
+  function copyValue(val: string, key: string) {
+    if (!val) return;
+    navigator.clipboard?.writeText(val).then(() => {
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? '' : prev)), 1500);
+    }).catch(() => {});
+  }
 
   async function load(p = page, q = search) {
     setLoading(true);
@@ -208,13 +217,62 @@ export function WithdrawalsView({ lang, onNotify }: WithdrawalsViewProps) {
                       {phone} ({holder})
                     </span>
                   </div>
-                  <div className="text-xs text-slate-600 dark:text-slate-400 break-all">
-                    {r.paymentMethod || 'UPI'}
-                    {upi ? ` | UPI: ${upi}` : ''}
-                    {acc ? ` | A/C: ${acc} (IFSC: ${ifsc || '—'}${bankName ? `, ${bankName}` : ''})` : ''}
-                    {r.reason ? ` | Note: ${r.reason}` : ''}
+                  <div className="flex flex-wrap gap-2 pt-1 text-xs">
+                    {upi && (
+                      <button
+                        type="button"
+                        onClick={() => copyValue(upi, `${id}-upi`)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span>UPI: {upi}</span>
+                        <Copy className="w-3 h-3 text-teal-600" />
+                        {copiedKey === `${id}-upi` && <span className="text-[10px] text-emerald-600">Copied!</span>}
+                      </button>
+                    )}
+                    {acc && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {holder && (
+                          <button
+                            type="button"
+                            onClick={() => copyValue(holder, `${id}-holder`)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-semibold flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>Name: {holder}</span>
+                            <Copy className="w-3 h-3 text-teal-600" />
+                            {copiedKey === `${id}-holder` && <span className="text-[10px] text-emerald-600">Copied!</span>}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => copyValue(acc, `${id}-acc`)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>A/C: {acc}</span>
+                          <Copy className="w-3 h-3 text-teal-600" />
+                          {copiedKey === `${id}-acc` && <span className="text-[10px] text-emerald-600">Copied!</span>}
+                        </button>
+                        {ifsc && (
+                          <button
+                            type="button"
+                            onClick={() => copyValue(ifsc, `${id}-ifsc`)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>IFSC: {ifsc}</span>
+                            <Copy className="w-3 h-3 text-teal-600" />
+                            {copiedKey === `${id}-ifsc` && <span className="text-[10px] text-emerald-600">Copied!</span>}
+                          </button>
+                        )}
+                        {bankName && (
+                          <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold">
+                            {bankName}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <div className="text-[11px] text-slate-400">{formatDateTime(r.createdAt || r.time)}</div>
+                  <div className="text-[11px] text-slate-400">
+                    {formatDateTime(r.createdAt || r.time)}{r.reason ? ` • Note: ${r.reason}` : ''}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">

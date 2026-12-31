@@ -236,28 +236,31 @@ export function UsersView({ lang, onNotify }: UsersViewProps) {
             return (
               <div
                 key={id}
-                className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 truncate">
                       {u.username || u.name || 'Player'}
                     </span>
-                    <span className="text-xs font-bold text-slate-600 dark:text-slate-400">{u.phone || '—'}</span>
+                    <span className="text-xs font-mono font-bold text-slate-600 dark:text-slate-400">
+                      {u.phone || '—'}
+                    </span>
                     <span className="text-xs font-extrabold text-teal-700 dark:text-teal-400">
                       {formatCurrency(total)}
                     </span>
-                    {u.isBlocked ? (
+                    {u.isBlocked && (
                       <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold">BLOCKED</span>
-                    ) : (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">ACTIVE</span>
                     )}
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold">
-                      {u.kycStatus || 'UNVERIFIED'}
-                    </span>
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    Dep: {formatCurrency(dep)} | Win: {formatCurrency(win)} | Bon: {formatCurrency(bon)} • {formatDateTime(u.createdAt)}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>Dep: <strong>{formatCurrency(dep)}</strong></span>
+                    <span>•</span>
+                    <span>Win: <strong>{formatCurrency(win)}</strong></span>
+                    <span>•</span>
+                    <span>Bonus: <strong>{formatCurrency(bon)}</strong></span>
+                    <span>•</span>
+                    <span>KYC: <strong>{u.kycStatus || 'UNVERIFIED'}</strong></span>
                   </div>
                 </div>
 

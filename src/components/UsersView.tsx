@@ -118,7 +118,16 @@ export function UsersView({ lang, onNotify }: UsersViewProps) {
     setHistoryLoading(true);
     try {
       const res = await apiRequest<any>(`/api/admin/user/${id}/history`);
-      setHistoryModal({ user: u, data: res?.data || res });
+      const list = Array.isArray(res?.history)
+        ? res.history
+        : Array.isArray(res?.transactions)
+          ? res.transactions
+          : Array.isArray(res?.data?.transactions)
+            ? res.data.transactions
+            : Array.isArray(res?.data)
+              ? res.data
+              : [];
+      setHistoryModal({ user: u, data: list });
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load history', 'error');
       setHistoryModal(null);
@@ -366,20 +375,25 @@ export function UsersView({ lang, onNotify }: UsersViewProps) {
         {historyLoading ? (
           <div className="py-8 text-center text-sm text-slate-500">Loading history...</div>
         ) : (
-          <div className="space-y-3 max-h-[65vh] overflow-y-auto text-xs">
-            <div className="font-bold text-slate-700 dark:text-slate-300">Recent Transactions</div>
-            {(historyModal?.data?.transactions || []).slice(0, 20).map((t: any, idx: number) => (
-              <div key={t._id || idx} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 flex justify-between gap-2">
-                <div>
-                  <div className="font-bold">{t.type || t.txType}</div>
-                  <div className="text-slate-500">{t.description || '—'}</div>
-                  <div className="text-[10px] text-slate-400">{formatDateTime(t.createdAt)}</div>
+          <div className="space-y-2 max-h-[65vh] overflow-y-auto text-xs">
+            {(Array.isArray(historyModal?.data) ? historyModal.data : []).map((t: any, idx: number) => (
+              <div key={t._id || idx} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 flex justify-between items-center gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold">
+                    {t.Req_type || t.type || t.txType || 'TXN'}
+                    {t.Status || t.status ? ` • ${t.Status || t.status}` : ''}
+                  </div>
+                  <div className="text-slate-500 truncate">{t.Remark || t.description || '—'}</div>
+                  <div className="text-[10px] text-slate-400">
+                    {formatDateTime(t.createdAt)}
+                    {t.closing_balance !== undefined ? ` • Bal: ${formatCurrency(Number(t.closing_balance))}` : ''}
+                  </div>
                 </div>
-                <div className="font-extrabold">{formatCurrency(Number(t.amount || 0))}</div>
+                <div className="font-extrabold shrink-0">{formatCurrency(Number(t.amount || 0))}</div>
               </div>
             ))}
-            {(!historyModal?.data?.transactions || historyModal.data.transactions.length === 0) && (
-              <div className="text-slate-500">No transactions found.</div>
+            {(!Array.isArray(historyModal?.data) || historyModal.data.length === 0) && (
+              <div className="py-6 text-center text-slate-500">No history found for this user.</div>
             )}
           </div>
         )}

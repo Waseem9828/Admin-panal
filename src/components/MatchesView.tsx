@@ -1,15 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Eye, RefreshCw, RotateCcw, Search, ShieldCheck, Trophy, XCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, RefreshCw, RotateCcw, Search, ShieldCheck, Trophy, X, XCircle } from 'lucide-react';
 import { apiRequest, resolveMediaUrl } from '../services/api';
 import { formatCurrency, formatDateTime } from '../utils/format';
 import type { Lang } from '../utils/i18n';
-import { Dialog } from './Dialog';
 import { PaginationBar } from './PaginationBar';
 
 interface MatchesViewProps {
   role: string;
   lang: Lang;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
+}
+
+function parseLkSummary(rawOrRes: any) {
+  if (!rawOrRes) return null;
+  const raw = rawOrRes.ludoKingRaw || rawOrRes;
+  if (!raw) return null;
+  const tableStatus = raw.table_status || raw.rawStatus || rawOrRes.game_status || '';
+  const ownerName = raw.owner_name || raw.ownerName || '';
+  const ownerStatus = raw.owner_status || raw.ownerStatus || '';
+  const player1Name = raw.player1_name || raw.player1Name || '';
+  const player1Status = raw.player1_status || raw.player1Status || '';
+  const winnerName = rawOrRes.winner_name || '';
+  if (!tableStatus && !ownerName && !player1Name && !winnerName && !rawOrRes.creator_name) {
+    return null;
+  }
+  return {
+    tableStatus: tableStatus || 'Checked',
+    ownerText: ownerName ? `${ownerName}${ownerStatus ? ` — ${ownerStatus}` : ''}` : (rawOrRes.creator_name || '—'),
+    player1Text: player1Name ? `${player1Name}${player1Status ? ` — ${player1Status}` : ''}` : (rawOrRes.player_name || '—'),
+    ownerStatus: String(ownerStatus || '').toUpperCase(),
+    player1Status: String(player1Status || '').toUpperCase(),
+    winnerName,
+  };
 }
 
 export function MatchesView({ lang, onNotify }: MatchesViewProps) {
@@ -19,9 +41,9 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [selected, setSelected] = useState<any | null>(null);
-  const [roomInput, setRoomInput] = useState('');
-  const [lkResult, setLkResult] = useState<any | null>(null);
+  const [lkCache, setLkCache] = useState<Record<string, any>>({});
+  const [checkingId, setCheckingId] = useState('');
+  const [zoomImage, setZoomImage] = useState<string>('');
 
   async function load(p = page, st = statusFilter, q = search) {
     setLoading(true);
@@ -36,10 +58,10 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
       const list = Array.isArray(res?.data) ? res.data : [];
       const rank = (b: any) => {
         const s = String(b.status || '').toUpperCase();
-        const st = String(b.state || '').toLowerCase();
-        if (['DISPUTED', 'DISPUTE', 'HOLD'].includes(s) || st === 'hold') return 0;
-        if (['RUNNING', 'PLAYING'].includes(s) || st === 'playing' || st === 'running') return 1;
-        if (['OPEN', 'WAITING', 'REQUESTED'].includes(s) || st === 'open' || st === 'requested') return 2;
+        const state = String(b.state || '').toLowerCase();
+        if (['DISPUTED', 'DISPUTE', 'HOLD'].includes(s) || state === 'hold') return 0;
+        if (['RUNNING', 'PLAYING'].includes(s) || state === 'playing' || state === 'running') return 1;
+        if (['OPEN', 'WAITING', 'REQUESTED'].includes(s) || state === 'open' || state === 'requested') return 2;
         return 3;
       };
       list.sort((a: any, b: any) => rank(a) - rank(b));
@@ -52,7 +74,7 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
     }
   }
 
-  useEffect(() => {
+  React.useEffect(() => {
     load(page, statusFilter, search);
   }, [page, statusFilter]);
 
@@ -71,7 +93,6 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
         body: JSON.stringify({ battleId: id, id, winnerId, winnerRole }),
       });
       onNotify('Winner declared & prize credited');
-      setSelected(null);
       load(page, statusFilter, search);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Declare winner failed', 'error');
@@ -86,7 +107,6 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
         body: JSON.stringify({ battleId: id, id }),
       });
       onNotify('Battle cancelled & refunded');
-      setSelected(null);
       load(page, statusFilter, search);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Cancel failed', 'error');
@@ -101,35 +121,23 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
         body: JSON.stringify({ battleId: id, id }),
       });
       onNotify('Battle settlement reversed');
-      setSelected(null);
       load(page, statusFilter, search);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Reverse failed', 'error');
     }
   }
 
-  async function handleSetRoomCode(battle: any) {
-    const id = String(battle._id || battle.id);
-    if (!roomInput.trim()) return;
-    try {
-      await apiRequest('/api/admin/battles/set-room-code', {
-        method: 'POST',
-        body: JSON.stringify({ battleId: id, id, roomCode: roomInput.trim() }),
-      });
-      onNotify('Room code updated');
-      load(page, statusFilter, search);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Room code update failed', 'error');
-    }
-  }
-
   async function handleCheckLkResult(battle: any) {
     const id = String(battle._id || battle.id);
+    setCheckingId(id);
     try {
       const res = await apiRequest<any>(`/api/admin/lk-result/${id}`);
-      setLkResult(res?.data || res);
+      const payload = res?.data || res;
+      setLkCache((prev) => ({ ...prev, [id]: payload }));
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'LK result check failed', 'error');
+      onNotify(err instanceof Error ? err.message : 'LK API check failed', 'error');
+    } finally {
+      setCheckingId('');
     }
   }
 
@@ -141,7 +149,7 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
             { id: '', label: 'All' },
             { id: 'HOLD', label: 'Hold / Dispute' },
             { id: 'RUNNING', label: 'Running' },
-            { id: 'WAITING', label: 'Open / Waiting' },
+            { id: 'WAITING', label: 'Open' },
             { id: 'COMPLETED', label: 'Completed' },
           ].map((tab) => (
             <button
@@ -182,7 +190,7 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
         </div>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         {battles.length === 0 && !loading ? (
           <div className="p-8 text-center rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-500">
             No battles found.
@@ -191,37 +199,154 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
           battles.map((b) => {
             const id = String(b._id || b.id);
             const st = String(b.status || b.state || 'OPEN').toUpperCase();
+            const isCompleted = ['COMPLETED', 'RESOLVED'].includes(st) || b.settlementStatus === 'SETTLED';
+            const isCancelled = ['CANCELLED', 'CLOSED'].includes(st) || b.settlementStatus === 'CANCELLED';
+            const cImg = resolveMediaUrl(b.creatorScreenshot || b.results?.creator?.screenshot || b.winnerScreenShot?.creator);
+            const pImg = resolveMediaUrl(b.playerScreenshot || b.results?.player?.screenshot || b.winnerScreenShot?.player);
+            const lk = parseLkSummary(lkCache[id] || b.apiRawResponse);
+
             return (
               <div
                 key={id}
-                className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3 text-xs"
               >
-                <div className="space-y-1 min-w-0">
+                {/* Top bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-base font-extrabold">{formatCurrency(Number(b.amount || b.entryFee || 0))}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      ['HOLD', 'DISPUTE', 'DISPUTED'].includes(st)
+                        ? 'bg-amber-100 text-amber-800'
+                        : isCompleted
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : isCancelled
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-sky-100 text-sky-800'
+                    }`}>
                       {st}
                     </span>
-                    <span className="text-xs font-bold text-teal-700 dark:text-teal-400">
+                    <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">
                       Room: {b.roomCode || '—'}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-700 dark:text-slate-300">
-                    Creator: <strong>{b.creator?.username || b.creator?.name || '—'}</strong> ({b.creator?.phone || '—'})
-                    {' '}vs{' '}
-                    Player: <strong>{b.player?.username || b.player?.name || 'Waiting...'}</strong> ({b.player?.phone || '—'})
-                  </div>
-                  <div className="text-[11px] text-slate-400">{formatDateTime(b.createdAt)}</div>
+                  <span className="text-[11px] text-slate-400">{formatDateTime(b.createdAt)}</span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => { setSelected(b); setRoomInput(b.roomCode || ''); setLkResult(null); }}
-                  className="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Manage Match</span>
-                </button>
+                {/* Players & Screenshots side by side */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-extrabold truncate">Creator: {b.creator?.username || b.creator?.name || '—'}</div>
+                      <div className="text-slate-500">{b.creator?.phone || '—'}</div>
+                      <div className="mt-0.5 font-bold">
+                        Result: <span className="text-teal-700 dark:text-teal-400">{b.results?.creator?.result || 'NONE'}</span>
+                      </div>
+                    </div>
+                    {cImg && (
+                      <button type="button" onClick={() => setZoomImage(cImg)} className="shrink-0 cursor-pointer">
+                        <img
+                          src={cImg}
+                          alt="Creator Screenshot"
+                          referrerPolicy="no-referrer"
+                          className="w-16 h-16 rounded-lg object-cover border border-slate-300 dark:border-slate-600"
+                        />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-extrabold truncate">Player: {b.player?.username || b.player?.name || 'Waiting...'}</div>
+                      <div className="text-slate-500">{b.player?.phone || '—'}</div>
+                      <div className="mt-0.5 font-bold">
+                        Result: <span className="text-teal-700 dark:text-teal-400">{b.results?.player?.result || 'NONE'}</span>
+                      </div>
+                    </div>
+                    {pImg && (
+                      <button type="button" onClick={() => setZoomImage(pImg)} className="shrink-0 cursor-pointer">
+                        <img
+                          src={pImg}
+                          alt="Player Screenshot"
+                          referrerPolicy="no-referrer"
+                          className="w-16 h-16 rounded-lg object-cover border border-slate-300 dark:border-slate-600"
+                        />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Ludo King API Result directly on front card */}
+                {lk && (
+                  <div className="p-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-indigo-900 dark:text-indigo-200">
+                      <span>Ludo King API Status: {lk.tableStatus}</span>
+                      {lk.winnerName && (
+                        <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px]">
+                          API Winner: {lk.winnerName}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px]">
+                      <div>Creator (LK): <strong>{lk.ownerText}</strong></div>
+                      <div>Player (LK): <strong>{lk.player1Text}</strong></div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Direct 1-tap Actions */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={checkingId === id}
+                    onClick={() => handleCheckLkResult(b)}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>{checkingId === id ? 'Checking...' : 'Check LK API'}</span>
+                  </button>
+
+                  {!isCompleted && !isCancelled && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleDeclareWinner(b, 'creator')}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trophy className="w-3.5 h-3.5" />
+                        <span>Creator Won</span>
+                      </button>
+                      {b.player && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeclareWinner(b, 'player')}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Player Won</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleCancelBattle(b)}
+                        className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>Cancel &amp; Refund</span>
+                      </button>
+                    </>
+                  )}
+
+                  {isCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => handleReverseBattle(b)}
+                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reverse Result</span>
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })
@@ -230,102 +355,27 @@ export function MatchesView({ lang, onNotify }: MatchesViewProps) {
 
       <PaginationBar page={page} totalPages={totalPages} onPageChange={setPage} />
 
-      <Dialog open={!!selected} onClose={() => setSelected(null)} title={`Manage Match — Room ${selected?.roomCode || '—'}`}>
-        {selected && (
-          <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 space-y-1">
-                <div className="font-bold">Creator: {selected.creator?.username || selected.creator?.name}</div>
-                <div>Phone: {selected.creator?.phone}</div>
-                <div>Result: <strong>{selected.results?.creator?.result || 'NONE'}</strong></div>
-                {selected.results?.creator?.screenshot && (
-                  <a href={resolveMediaUrl(selected.results.creator.screenshot)} target="_blank" rel="noreferrer" className="text-teal-600 underline font-bold block">
-                    View Creator Screenshot
-                  </a>
-                )}
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 space-y-1">
-                <div className="font-bold">Player: {selected.player?.username || selected.player?.name || '—'}</div>
-                <div>Phone: {selected.player?.phone || '—'}</div>
-                <div>Result: <strong>{selected.results?.player?.result || 'NONE'}</strong></div>
-                {selected.results?.player?.screenshot && (
-                  <a href={resolveMediaUrl(selected.results.player.screenshot)} target="_blank" rel="noreferrer" className="text-teal-600 underline font-bold block">
-                    View Player Screenshot
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={roomInput}
-                onChange={(e) => setRoomInput(e.target.value)}
-                placeholder="8-digit Room Code"
-                className="flex-1 h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-              />
-              <button
-                type="button"
-                onClick={() => handleSetRoomCode(selected)}
-                className="px-3 h-9 rounded-lg bg-slate-800 text-white font-bold cursor-pointer"
-              >
-                Set Room
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCheckLkResult(selected)}
-                className="px-3 h-9 rounded-lg bg-sky-600 text-white font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>LK API</span>
-              </button>
-            </div>
-
-            {lkResult && (
-              <pre className="p-2.5 rounded-lg bg-slate-900 text-emerald-300 overflow-x-auto text-[11px]">
-                {JSON.stringify(lkResult, null, 2)}
-              </pre>
-            )}
-
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => handleDeclareWinner(selected, 'creator')}
-                className="px-3 py-2 rounded-lg bg-emerald-600 text-white font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <Trophy className="w-3.5 h-3.5" />
-                <span>Creator Won</span>
-              </button>
-              {selected.player && (
-                <button
-                  type="button"
-                  onClick={() => handleDeclareWinner(selected, 'player')}
-                  className="px-3 py-2 rounded-lg bg-emerald-600 text-white font-bold flex items-center gap-1 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Player Won</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => handleCancelBattle(selected)}
-                className="px-3 py-2 rounded-lg bg-red-600 text-white font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <XCircle className="w-3.5 h-3.5" />
-                <span>Cancel & Refund</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleReverseBattle(selected)}
-                className="px-3 py-2 rounded-lg bg-amber-600 text-white font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reverse Result</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </Dialog>
+      {/* Full-size Screenshot Zoom Modal */}
+      {zoomImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setZoomImage('')}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomImage('')}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white text-slate-900 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={zoomImage}
+            alt="Screenshot Zoom"
+            referrerPolicy="no-referrer"
+            className="max-w-full max-h-[90vh] rounded-xl object-contain"
+          />
+        </div>
+      )}
     </div>
   );
 }

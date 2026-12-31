@@ -13,6 +13,7 @@ export function KycView({ onNotify }: KycViewProps) {
   const [tab, setTab] = useState<'pending' | 'all'>('pending');
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [zoomImage, setZoomImage] = useState('');
 
   async function load(activeTab = tab) {
     setLoading(true);
@@ -113,7 +114,7 @@ export function KycView({ onNotify }: KycViewProps) {
                 key={id}
                 className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
-                <div className="space-y-1 text-xs">
+                <div className="space-y-2 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-extrabold">{displayName}</span>
                     <span className="font-bold text-slate-500">{r.phone || r.userId?.phone || '—'}</span>
@@ -126,18 +127,30 @@ export function KycView({ onNotify }: KycViewProps) {
                   <div className="text-slate-600 dark:text-slate-400">
                     Aadhaar: {aadhaar} | DOB: {kd.dob ? String(kd.dob).slice(0, 10) : '—'}
                   </div>
-                  <div className="flex gap-3">
-                    {front && (
-                      <a href={front} target="_blank" rel="noreferrer" className="text-teal-600 font-bold underline">
-                        Front Document
-                      </a>
-                    )}
-                    {back && (
-                      <a href={back} target="_blank" rel="noreferrer" className="text-teal-600 font-bold underline">
-                        Back Document
-                      </a>
-                    )}
-                  </div>
+                  {(front || back) && (
+                    <div className="flex flex-wrap gap-2">
+                      {front && (
+                        <button type="button" onClick={() => setZoomImage(front)} className="cursor-pointer">
+                          <img
+                            src={front}
+                            alt="KYC Front"
+                            referrerPolicy="no-referrer"
+                            className="w-24 h-16 rounded-lg object-cover border border-slate-300 dark:border-slate-700"
+                          />
+                        </button>
+                      )}
+                      {back && (
+                        <button type="button" onClick={() => setZoomImage(back)} className="cursor-pointer">
+                          <img
+                            src={back}
+                            alt="KYC Back"
+                            referrerPolicy="no-referrer"
+                            className="w-24 h-16 rounded-lg object-cover border border-slate-300 dark:border-slate-700"
+                          />
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <div className="text-[11px] text-slate-400">{formatDateTime(r.updatedAt || r.createdAt)}</div>
                 </div>
 
@@ -166,6 +179,27 @@ export function KycView({ onNotify }: KycViewProps) {
           })
         )}
       </div>
+
+      {zoomImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setZoomImage('')}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomImage('')}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white text-slate-900 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={zoomImage}
+            alt="KYC Document Zoom"
+            referrerPolicy="no-referrer"
+            className="max-w-full max-h-[90vh] rounded-xl object-contain"
+          />
+        </div>
+      )}
     </div>
   );
 }
